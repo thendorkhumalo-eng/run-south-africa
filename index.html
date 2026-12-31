@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Run South Africa</title>
+<meta name="claude:search" content="A country management game and planning simulator for South Africa on a 3D relief map. The player runs the country quarter by quarter from January 2027 to 2039: placing wind farms, power lines, homes, water projects, factories, rail and ports, setting budgets, and deciding on real news. Shows wind, heat, ocean currents, jobs, housing, water, power, imports and exports, and writes an implementation plan from national down to site level.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#0f7285,#0a4552);--bg:light-dark(#ffffff,#10262c);--soft:light-dark(#eef3ee,#18343b);--ink:light-dark(#12262b,#eef4f1);--dim:light-dark(#4b6066,#a9bfc0);--line:light-dark(#cfdad6,#2c4a51);--red:light-dark(#c62f23,#ff7a68);--act:#c62f23;--gold:#f0b429;--good:light-dark(#1b7a4b,#6fd09c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,'DIN Alternate','Segoe UI',sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Barlow Semi Condensed',Barlow,'Arial Narrow',sans-serif;line-height:1.12;margin:0;font-weight:700}
+h2{font-size:26px}h3{font-size:19px}p{margin:.4em 0}a{color:inherit;text-underline-offset:3px}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:8px 14px;cursor:pointer;font-weight:600}
+button:hover:not(:disabled){border-color:var(--ink)}button:disabled{opacity:.5;cursor:default}
+.go{background:var(--act);border-color:var(--act);color:#fff}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input[type=text],input[type=number],select{min-height:44px;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:8px 10px;width:100%}
+input[type=range]{width:100%;accent-color:var(--act);min-height:32px}
+.dim{color:var(--dim)}.sm{font-size:14px}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 16px;background:var(--bg)}
+header h1{font-size:28px;margin-right:auto}
+header b{font-size:18px;font-weight:600}
+#tiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border-block:1px solid var(--line);background:var(--bg)}
+#tiles div{padding:7px 12px;border-left:1px solid var(--line)}#tiles div:first-child{border-left:0}
+#tiles span{display:block;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tiles strong{font:700 22px/1.15 'Barlow Semi Condensed',Barlow,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#tiles em{font-style:normal;font-size:13px;margin-left:5px;white-space:nowrap}.up{color:var(--good)}.down{color:var(--red)}
+@media(max-width:1000px){#tiles{grid-template-columns:repeat(4,minmax(0,1fr))}#tiles div:nth-child(5){border-left:0}#tiles div:nth-child(n+5){border-top:1px solid var(--line)}}
+@media(max-width:480px){#tiles div{padding:6px 7px}#tiles strong{font-size:19px}#tiles em{display:block;margin:0}header{gap:6px 8px;padding:8px 12px}header h1{font-size:24px;flex:1 1 55%}#next{order:1}header b{order:2;font-size:16px;margin-right:auto}#gbtn,#cbtn{order:3}#undo{order:3}#year{order:4}header button{padding:6px 9px;font-size:15px}}
+</style>
+<header><h1>Run South Africa</h1><b id="when">Jan to Mar 2027</b><button id="cbtn" type="button" aria-pressed="false" hidden>Google 3D cities</button><button id="gbtn" type="button" hidden>Realistic 3D map</button><button id="undo" type="button" disabled>Undo</button><button id="year" type="button">Run a year</button><button id="next" class="go" type="button">Next quarter</button></header>
+<section id="tiles" aria-label="How the country is doing"></section>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 430px}
+#stage{position:relative;background:var(--sea);height:calc(100vh - 128px);min-height:480px;position:sticky;top:0}
+#map,#map canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#tags span{position:absolute;left:0;top:0;font-size:13px;line-height:1.1;font-weight:600;color:#fff;text-align:center;white-space:nowrap;text-shadow:0 0 3px #0a2a31,0 0 3px #0a2a31,0 1px 5px #0a2a31;visibility:hidden}
+#tags .sea{font-style:italic;font-size:16px;opacity:0}#tags small{display:block;font-size:13px;font-weight:500}
+.chips{position:absolute;left:12px;top:10px;right:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.chips button{pointer-events:auto;min-height:38px;padding:5px 12px;border:0;background:#ffffffeb;color:#12262b;font-size:15px}
+.chips button[aria-pressed=true]{background:#12262b;color:#fff}.chips i{flex-basis:100%;height:0}
+#key{position:absolute;left:12px;top:104px;background:#ffffffeb;color:#12262b;border-radius:7px;padding:8px 12px;font-size:14px;max-width:min(330px,calc(100% - 24px));pointer-events:none;line-height:1.35}
+#key i{display:block;height:9px;border-radius:2px;margin:4px 0 2px}#key u{display:flex;justify-content:space-between;text-decoration:none;font-size:13px}
+#talk{position:absolute;left:12px;right:12px;bottom:14px;display:flex;gap:8px;max-width:760px;margin:auto}
+#talk input{border:0;background:#fff;color:#12262b;min-height:50px;font-size:17px;box-shadow:0 2px 12px #0005}#talk button{white-space:nowrap;min-height:50px;box-shadow:0 2px 12px #0005}
+#talk #mic{background:#fff;color:#12262b;border:0}#mic[aria-pressed=true]{background:var(--gold)!important}
+#said{position:absolute;left:12px;right:12px;bottom:74px;max-width:760px;margin:auto;background:#12262bf2;color:#fff;border-radius:8px;padding:11px 44px 11px 15px;max-height:45%;overflow:auto;white-space:pre-line;z-index:2}
+#said button{position:absolute;right:2px;top:0;background:none;border:0;color:#fff;font-size:22px;min-width:44px}
+#globe{position:absolute;inset:0;display:none}.real #globe{display:block}.real #map,.real #tags{display:none}#credits{display:none;position:absolute;left:12px;right:12px;bottom:3px;font-size:13px;color:#fff;text-shadow:0 0 3px #000;max-height:26px;overflow:hidden}.real #credits{display:block}.real #talk{bottom:34px}.real #said{bottom:94px}#cbtn[aria-pressed=true]{background:var(--soft);border-color:var(--ink)}
+dialog{border:0;border-radius:10px;padding:22px;max-width:460px;width:calc(100% - 32px);background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}dialog form{display:grid;gap:10px}dialog input{min-height:44px;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:8px 10px}
+#nomap{position:absolute;inset:0;display:grid;place-content:center;color:#fff;text-align:center;padding:24px}
+aside{border-left:1px solid var(--line);padding-bottom:30px}
+[role=tablist]{display:flex;position:sticky;top:0;background:var(--bg);z-index:3;border-bottom:1px solid var(--line);padding:0 8px}
+[role=tab]{border:0;border-radius:0;background:none;flex:1;padding:12px 4px;border-bottom:4px solid transparent;color:var(--dim)}
+[role=tab][aria-selected=true]{color:var(--ink);border-bottom-color:var(--act)}
+[role=tabpanel]{padding:18px 18px 8px}
+@media(max-width:900px){main{display:block}#stage{height:62vh;min-height:400px;position:relative}aside{border-left:0}.chips button{padding:4px 9px;font-size:14px}#key{top:56px;padding:6px 10px}.chips{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;scrollbar-width:none;left:0;right:0;padding:0 12px}.chips button{flex:none}.chips i{flex:0 0 6px}}
+</style>
+<main>
+<section id="stage" aria-label="Map">
+<div id="map"><div id="nomap">Drawing the map…</div></div><div id="tags" aria-hidden="true"></div>
+<div id="credits"></div>
+<div class="chips" id="layers" role="group" aria-label="What the map shows"></div>
+<div id="key"></div>
+<div id="said" role="status" hidden><button type="button" aria-label="Close">×</button><span></span></div>
+<form id="talk"><input id="ask" type="text" autocomplete="off" aria-label="Tell me what to build" placeholder="Put 5 wind farms near Jeffreys Bay"><button id="mic" type="button" aria-pressed="false" hidden>Speak</button><button class="go">Do it</button></form>
+</section>
+
+<style>
+.item{padding:14px 0;border-top:1px solid var(--line)}.item:first-of-type{border-top:0}
+.item p{font-size:16px}.pick{display:grid;gap:7px;margin-top:9px}.pick button{text-align:left;font-weight:500;line-height:1.3}.pick button b{display:block;font-weight:600}
+.pick button[aria-pressed=true]{background:var(--soft);border-color:var(--ink)}
+.types{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:6px 0 14px}.types button{text-align:left;line-height:1.2;padding:9px 11px;font-size:15px}.types button small{display:block;font-weight:400;color:var(--dim);font-size:13px;margin-top:2px}
+.types button[aria-pressed=true]{border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act)}
+#site{background:var(--soft);border-radius:9px;padding:14px;margin:12px 0}dl{display:grid;grid-template-columns:1fr auto;gap:4px 14px;margin:10px 0}dt{color:var(--dim)}dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 96px;gap:8px}label{display:block;font-size:14px;color:var(--dim)}
+.warn{color:var(--red);font-weight:600}
+.bar{display:grid;grid-template-columns:138px 1fr 58px;gap:9px;align-items:center;padding:4px 0;font-size:15px}.bar i{display:block;height:15px;background:var(--sea);border-radius:0 3px 3px 0;min-width:2px}.bar.im i{background:var(--gold)}.bar b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.lev{padding:12px 0;border-top:1px solid var(--line)}.lev div{display:flex;justify-content:space-between;font-weight:600}
+.spark{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;margin-top:10px}.spark svg{width:100%;height:56px;display:block;overflow:visible}.spark b{float:right}
+.goal{padding:8px 0}.goal i{display:block;height:9px;background:var(--soft);border-radius:3px;overflow:hidden;margin-top:4px}.goal i u{display:block;height:100%;background:var(--good)}.goal span{float:right;font-weight:600}
+#plan h3{margin-top:22px}#plan ul{padding-left:19px;margin:6px 0}#plan li{margin:4px 0}
+details{border-top:1px solid var(--line);padding:12px 0;margin-top:18px}summary{cursor:pointer;font-weight:600;min-height:32px}
+h2+p{margin-top:6px}
+</style>
+<aside>
+<div role="tablist" id="tabs"></div>
+<div role="tabpanel" id="news"><h2>What is on your desk</h2><p class="dim" id="newsnote"></p><button id="fresh" type="button" hidden>Get today's news</button><div id="items"></div><h3 id="logh" hidden>What happened</h3><div id="log"></div></div>
+<div role="tabpanel" id="build" hidden><h2>Build</h2><p class="dim">Pick a project, then tap the map or choose a town.</p><div id="site"></div><div id="types"></div></div>
+<div role="tabpanel" id="money" hidden><h2>Money and policy</h2><p class="dim" id="moneynote"></p><div id="levers"></div><h3 style="margin-top:18px">How it is going</h3><div class="spark" id="sparks"></div></div>
+<div role="tabpanel" id="trade" hidden><h2 id="tradeh"></h2><p class="dim">R billion a quarter. Builds, prices and duties move these.</p><h3>Exports</h3><div id="ex"></div><h3 style="margin-top:14px">Imports</h3><div id="im"></div><p class="dim sm" id="tradenote"></p></div>
+<div role="tabpanel" id="planp" hidden><h2>Your implementation plan</h2><p class="dim">Written from what you have built and ordered. It updates as you play.</p><button id="copy" type="button">Copy the plan</button><div id="goals"></div><div id="plan"></div>
+<details><summary>Where the numbers come from</summary><div id="src" class="sm"></div></details><button id="reset" type="button">Start again</button></div>
+</aside>
+</main>
+<dialog id="gdlg" aria-labelledby="gh"><form id="gform"><h2 id="gh">Realistic 3D map</h2><p id="gsay" role="status" style="margin:0"></p><label for="gkey">Cesium token<input id="gkey" type="password" autocomplete="off" spellcheck="false" style="width:100%;margin-top:6px"></label><p class="sm dim" style="margin:0">Free, with no card: sign up at <a href="https://ion.cesium.com/signup/" target="_blank" rel="noopener">ion.cesium.com</a>, open Access Tokens and copy the default token. It stays in this browser and is only sent to Cesium.</p><button class="go">Save and open</button><button type="button" id="gforget">Forget the saved token</button><button type="button" id="gclose">Close</button></form></dialog>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="geo.js"></script><script src="sim.js"></script><script src="climate.js"></script><script src="live.js"></script><script src="briefing.js"></script><script src="ui.js"></script>
+<script src="globe.js"></script><script type="module" src="map.js"></script>
+</body>
+</html>
