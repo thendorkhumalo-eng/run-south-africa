@@ -102,7 +102,7 @@ function choose(p, fly) { spot = p; window.Board?.mark(p?.lon,p?.lat); if (p && 
 // What the map calls
 window.UI = {
   live(err) { if (err) say(err); drawLayers(); drawKey(); window.Board?.fresh?.(); window.Board?.view(layer,q()); if (window.Relief) Flow.set(layer,q()); },
-  mapReady() { $('nomap')?.remove(); window.Board.show(s); window.Board.view(layer,q()); Flow.set(layer,q()); if (spot) window.Board.mark(spot.lon,spot.lat); },
+  mapReady() { $('nomap')?.remove(); window.Board.turn?.($('nav').querySelector('[data-m=turn]').getAttribute('aria-pressed')==='true'); window.Board.show(s); window.Board.view(layer,q()); Flow.set(layer,q()); if (spot) window.Board.mark(spot.lon,spot.lat); },
   tap(lon, lat, prov, coast) {
     if (!prov) return;
     if (['jobs','homes','water'].includes(layer) && !moving) { area = prov; return setTab('area'); }
@@ -130,7 +130,7 @@ const PROVWORDS = {'kzn':'KwaZulu-Natal','kwazulu':'KwaZulu-Natal'};
 const has = (t, w) => new RegExp('(^|[^a-z])'+w.replace(/[-]/g,'\\-')+'s?($|[^a-z])').test(t);
 function read(text) {
   const t = text.toLowerCase().trim(); let c;
-  if (/^(undo|take that back)/.test(t)) return {undo:1}; if (/\b(next|end) (quarter|turn)\b/.test(t)) return {go:1}; if (/\b(run|next|skip) (a|one|the)? ?year\b/.test(t)) return {go:4};
+  if (/^(undo|take that back)/.test(t)) return {undo:1}; if (/^re-?cent(re|er)\b/.test(t) || /\b(whole country|zoom out fully)\b/.test(t)) return {home:1}; if (/\b(next|end) (quarter|turn)\b/.test(t)) return {go:1}; if (/\b(run|next|skip) (a|one|the)? ?year\b/.test(t)) return {go:4};
   const cut = /^(please )?(remove|delete|demolish|take (out|away)|get rid of)\b/.test(t), shift = t.match(/^(please )?move\b(.*)\bto\b(.*)$/);
   if (cut || shift) { const src = shift ? shift[2] : t, find = x => Sim.PLACES.find(p => has(x,p.name.toLowerCase())) || Sim.place(ALIAS[Object.keys(ALIAS).find(a => has(x,a))]), from = find(src); let k = null, l = 0; for (const [id,T] of Object.entries(Sim.TYPES)) for (const w of T.words) if (w.length>l && has(src,w)) { k = id; l = w.length; }
     const b = s.build.concat(s.done).reverse().find(b => (!k || b.k===k) && (!from || b.place.includes(from.name))); if (!b || (!k && !from)) return {tell:'I could not find that on your map. Say what it is and where, like "remove the wind farm in De Aar".'};
@@ -166,7 +166,7 @@ Reply with only JSON: {"say":"...","actions":[{"do":"build","type":"wind","place
 }
 function hear(text) {
   if (!text.trim() || busy) return; const r = read(text); if (!r) return claudeSays(text);
-  if (r.undo) return back(); if (r.go) return advance(r.go); if (r.layer) { setLayer(r.layer); return say(''); } if (r.tell) return say(r.tell); if (r.cut) return dropProject(r.cut); if (r.shift) return shiftProject(r.shift,r.to);
+  if (r.undo) return back(); if (r.home) { window.Board?.home(); return say(''); } if (r.go) return advance(r.go); if (r.layer) { setLayer(r.layer); return say(''); } if (r.tell) return say(r.tell); if (r.cut) return dropProject(r.cut); if (r.shift) return shiftProject(r.shift,r.to);
   const o = build(r.k,r.place,r.c); kind = r.k; n = r.c; choose(r.place,true); setTab('build'); say(r.note+told(o));
 }
 function back() { if (!undo.length) return say('Nothing to undo.'); s = JSON.parse(undo.pop()); save(); drawLayers(); draw(); window.Board?.view(layer,q()); say('Undone.'); }
@@ -202,7 +202,7 @@ $('mine').addEventListener('click', e => { const x = e.target.closest('button');
 $('areap').addEventListener('change', e => { area = e.target.value; draw(); });
 $('areab').addEventListener('change', e => { if (e.target.id==='htype') { homeType = +e.target.value; draw(); } });
 $('areab').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) return setLayer(b.dataset.l); if (b.dataset.p) { area = b.dataset.p; draw(); } });
-$('nav').addEventListener('click', e => { const m = e.target.dataset.m, B = window.Board; if (!m || !B) return; m==='in' ? B.zoom(.6) : m==='out' ? B.zoom(1.6) : m==='tilt' ? B.tilt() : B.home(); });
+$('nav').addEventListener('click', e => { const m = e.target.dataset.m, B = window.Board; if (!m || !B) return; m==='in' ? B.zoom(.6) : m==='out' ? B.zoom(1.6) : m==='tilt' ? B.tilt() : m==='home' ? B.home() : 0; if (m==='turn') { const on = e.target.getAttribute('aria-pressed')!=='true'; e.target.setAttribute('aria-pressed',on); B.turn(on); say(on ? 'Turn is on: drag with the left button to spin and tilt the map. Press Turn again to go back to moving it.' : 'Drag with the left button to move the map. The right button still turns and tilts it.'); } });
 $('levers').addEventListener('input', e => { $('o-'+e.target.dataset.l).textContent = lev(e.target.dataset.l,+e.target.value); });
 $('levers').addEventListener('change', e => change(() => { s.lev[e.target.dataset.l] = +e.target.value; }));
 $('next').addEventListener('click', () => advance(1)); $('year').addEventListener('click', () => advance(4)); $('undo').addEventListener('click', back); $('fresh').addEventListener('click', freshNews);

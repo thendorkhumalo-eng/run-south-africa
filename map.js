@@ -10,7 +10,7 @@ function height(lon, lat) {
   for (let k = -1; k < 3; k++) r.push(cub(cell(i-1,j+k),cell(i,j+k),cell(i+1,j+k),cell(i+2,j+k),x-i));
   return Math.max(0, cub(...r, y-j))*dem.m;
 }
-const X = lon => (lon-24.6)*.875, Z = lat => -(lat+29), Y = m => m/3000*.95;
+const X = lon => (lon-24.6)*.875, Z = lat => -(lat+29), Y = m => m/3000*1.35;
 const lonOf = x => x/.875+24.6, latOf = z => -z-29, at = (lon, lat, up = 0) => new THREE.Vector3(X(lon), Y(height(lon,lat))+up, Z(lat));
 const inRing = (r, x, y) => { let c = false; for (let i = 0, j = r.length-1; i < r.length; j = i++) if ((r[i][1]>y) !== (r[j][1]>y) && x < (r[j][0]-r[i][0])*(y-r[i][1])/(r[j][1]-r[i][1])+r[i][0]) c = !c; return c; };
 const PN = Object.keys(Sim.PROV), others = Object.keys(land).filter(k => !PN.includes(k));
@@ -22,7 +22,7 @@ const host = document.getElementById('map'), tags = document.getElementById('tag
 const renderer = new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); host.prepend(renderer.domElement);
 renderer.domElement.setAttribute('aria-label', '3D relief map of South Africa'); renderer.domElement.setAttribute('role','img');
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, .1, 100), ctl = new OrbitControls(cam, renderer.domElement);
-ctl.target.set(0,0,.1); ctl.enableDamping = !still; ctl.minDistance = 3; ctl.maxDistance = 30; ctl.maxPolarAngle = 1.35; ctl.screenSpacePanning = false; ctl.zoomToCursor = true;
+ctl.target.set(0,0,.1); ctl.enableDamping = !still; ctl.minDistance = 3; ctl.maxDistance = 30; ctl.maxPolarAngle = 1.35; ctl.screenSpacePanning = false; ctl.zoomToCursor = true; ctl.mouseButtons = {LEFT:THREE.MOUSE.PAN, MIDDLE:THREE.MOUSE.ROTATE, RIGHT:THREE.MOUSE.ROTATE}; ctl.touches = {ONE:THREE.TOUCH.PAN, TWO:THREE.TOUCH.DOLLY_ROTATE};
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9a8a70, 2.2)); const sun = new THREE.DirectionalLight(0xfff2d8, 2.4); sun.position.set(-6,9,-4); scene.add(sun);
 
 // Terrain
@@ -86,6 +86,9 @@ const make = {
   grid() { const o = new THREE.Group(); o.add(cyl(.004,.035,.26,mat.d,0,0,0,4), box3(.13,.008,.008,mat.d,0,.2), box3(.09,.008,.008,mat.d,0,.16)); return o; },
   gas() { const o = new THREE.Group(); o.add(box3(.16,.07,.1,mat.g), cyl(.013,.016,.17,mat.w,.05), cyl(.013,.016,.17,mat.w,0)); return o; },
   leaks() { const o = new THREE.Group(); const p = cyl(.022,.022,.2,mat.t,0,-.06); p.rotation.z = Math.PI/2; p.position.y = .03; o.add(p, cyl(.03,.03,.03,mat.r,0,.03), cyl(.006,.006,.03,mat.r,0,.06)); return o; },
+  mine() { const o = new THREE.Group(); const heap = new THREE.Mesh(new THREE.ConeGeometry(.07,.06,7),mat.k); heap.position.set(-.07,.03,0); o.add(heap, cyl(.004,.012,.17,mat.d,.05,0,-.03,4), cyl(.004,.012,.17,mat.d,.05,0,.03,4), box3(.02,.012,.08,mat.r,.05,.16), box3(.06,.05,.06,mat.w,.1)); return o; },
+  airport() { const o = new THREE.Group(); const b = cyl(.016,.012,.2,mat.w); b.rotation.z = Math.PI/2; b.position.set(0,.07,0); o.add(box3(.3,.006,.07,mat.d), b, box3(.045,.007,.2,mat.w,.01,.066), box3(.03,.05,.007,mat.r,-.085,.075), box3(.025,.006,.08,mat.w,-.085,.075)); return o; },
+  plant() { const o = new THREE.Group(); o.add(box3(.2,.03,.13,mat.g), cyl(.03,.03,.06,mat.w,-.06,.03,.02), cyl(.03,.03,.06,mat.w,.01,.03,.03), cyl(.009,.012,.2,mat.r,.07,.03,-.03), cyl(.009,.012,.15,mat.r,.03,.03,-.04)); return o; },
   hydro() { const o = make.dam(); o.add(box3(.07,.04,.05,mat.y,.1,0,.1), cyl(.012,.012,.09,mat.w,.1,0,.06)); return o; },
   dam() { const o = new THREE.Group(); o.add(box3(.2,.07,.025,mat.w,0,0,.05), box3(.19,.045,.1,mat.t,0,0,-.01)); return o; },
   desal() { const o = new THREE.Group(); o.add(box3(.13,.05,.09,mat.w), cyl(.035,.035,.07,mat.t,-.1), cyl(.035,.035,.07,mat.t,.1)); return o; },
@@ -118,7 +121,7 @@ function show(s) { // rebuild the models only when the list of projects changes
 
 // Names on the map
 const T = [['Johannesburg',28.05,-26.2,0],['Cape Town',18.42,-33.93,0],['Durban',31.02,-29.86,0],['Gqeberha',25.6,-33.96,0],['Bloemfontein',26.21,-29.12,1],['Upington',21.26,-28.45,1],['Polokwane',29.45,-23.9,1],['East London',27.91,-33.02,1],['Kimberley',24.76,-28.74,2],['De Aar',24.01,-30.65,2],['Mbombela',30.97,-25.47,1],['Mahikeng',25.64,-25.86,2],['Beaufort West',22.58,-32.35,2],['Richards Bay',32.04,-28.78,2],['Springbok',17.88,-29.66,2],['Jeffreys Bay',24.91,-34.05,3],['Mthatha',28.78,-31.59,2],['Lephalale',27.7,-23.67,3],['Sutherland',20.66,-32.4,3],['Musina',30.04,-22.35,3]]
-  .map(a => ({p:at(a[1],a[2],.05), r:a[3], c:'', n:a[0]})).concat([{p:at(22.4,-29.2,.05), r:1, c:'riv', n:'Orange River'},{p:at(25.6,-27.95,.05), r:1, c:'riv', n:'Vaal River'},{p:at(28.3,-22.6,.05), r:1, c:'riv', n:'Limpopo River'},{p:at(30.6,-28.75,.05), r:2, c:'riv', n:'Tugela River'},{p:at(29.0,-31.0,.05), r:2, c:'riv', n:'Mzimvubu River'},{p:at(33.1,-31.2), r:0, c:'sea warm', n:'Agulhas Current', s:'warm, fast'},{p:at(15.3,-31.4), r:0, c:'sea cold', n:'Benguela Current', s:'cold, slow'}]);
+  .map(a => ({p:at(a[1],a[2],.05), r:a[3], c:'', n:a[0]})).concat(Sim.MOUNTAINS.map(([n,x,y,,top]) => ({p:at(x,y,.05), r:top ? 1 : 2, c:'peak', n:'▲ '+n})), [{p:at(22.4,-29.2,.05), r:1, c:'riv', n:'Orange River'},{p:at(25.6,-27.95,.05), r:1, c:'riv', n:'Vaal River'},{p:at(28.3,-22.6,.05), r:1, c:'riv', n:'Limpopo River'},{p:at(30.6,-28.75,.05), r:2, c:'riv', n:'Tugela River'},{p:at(29.0,-31.0,.05), r:2, c:'riv', n:'Mzimvubu River'},{p:at(33.1,-31.2), r:0, c:'sea warm', n:'Agulhas Current', s:'warm, fast'},{p:at(15.3,-31.4), r:0, c:'sea cold', n:'Benguela Current', s:'cold, slow'}]);
 for (const t of T) { t.el = document.createElement('span'); t.el.className = t.c; t.el.textContent = t.n; if (t.s) t.el.append(Object.assign(document.createElement('small'),{textContent:t.s})); tags.append(t.el); }
 const pv = new THREE.Vector3(); let W = 1, H = 1;
 function label() {
@@ -138,14 +141,15 @@ let tick = 0;
 function frame() { if (!document.hidden && !asleep) { ctl.update(); const z = Sim.clamp(cam.position.distanceTo(ctl.target)/9.5,.7,2.3); if (Math.abs(z-zoom)>.03) { zoom = z; base.children.forEach(size); built.children.forEach(size); ring.scale.setScalar(z); } if (!still) { for (const r of spin) r.rotation.z -= .035; } if (tick++%2===0) label(); renderer.render(scene,cam); } requestAnimationFrame(frame); }
 let asleep = false;
 const picture = (v, s) => { // the coloured field on its own, for the realistic map
+  if (v==='land') { const c = Object.assign(document.createElement('canvas'),{width:CW/2,height:CH/2}), x = c.getContext('2d'); x.scale(.5,.5); x.clip(path([...PN,'LSO','SWZ'])); x.globalAlpha = .62; x.drawImage(relief,0,0,CW,CH); x.globalAlpha = 1; x.drawImage(shade,0,0,CW,CH); x.globalAlpha = .55; x.drawImage(shade,0,0,CW,CH); return c.toDataURL(); }
   const f = {heat:(x,y) => ramp(R.heat, CLIMATE.heatAt(x,y,s)), wind:(x,y) => ramp(R.wind, CLIMATE.speedAt(x,y,s)), ocean:(x,y) => ramp(R.sea, CLIMATE.seaAt(x,y,s))}[v]; if (!f) return null;
   const c = Object.assign(document.createElement('canvas'),{width:CW/2,height:CH/2}), x = c.getContext('2d'); x.scale(.5,.5); if (v!=='ocean') x.clip(SA); x.drawImage(raster(f,12),0,0,CW,CH); if (v==='ocean') { x.globalCompositeOperation = 'destination-out'; x.fill(SA); x.fill(NB); } return c.toDataURL(); };
 const pm = new THREE.Matrix4(), hit = new THREE.Raycaster(), mid = new THREE.Vector2();
 const spinTo = (r, phi) => { const o = cam.position.clone().sub(ctl.target), s = new THREE.Spherical().setFromVector3(o); s.radius = Sim.clamp(s.radius*r, ctl.minDistance, ctl.maxDistance); if (phi) s.phi = phi; cam.position.copy(ctl.target).add(o.setFromSpherical(s)); moved = true; ctl.update(); };
-window.Board = {show, make, picture, sea:isSea, height,
+window.Board = {turn(on) { ctl.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = on ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; }, show, make, picture, sea:isSea, height,
   cam:() => ({m:pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, eye:null, centre:() => { hit.setFromCamera(mid, cam); const h = hit.intersectObject(ground)[0]; return h ? [lonOf(h.point.x), latOf(h.point.z)] : null; }, xyz:(lon,lat,o,high) => { o[0] = X(lon); o[1] = Y(height(lon,lat))+(high ? .07 : .02); o[2] = Z(lat); }}),
   zoom:r => spinTo(r), tilt() { const p = new THREE.Spherical().setFromVector3(cam.position.clone().sub(ctl.target)).phi; spinTo(1, p<.75 ? 1.0 : p<1.1 ? 1.27 : .35); }, sleep(v) { asleep = v; }, where:(x,y) => { const p = provAt(x,y); return [p, !!p && nearSea(x,y)]; }, fresh() { for (const k of ['heat4','wind4','sea4']) delete keep[k]; paint(); }, home() { moved = false; home(); },
-  view(v, s) { view = v; q = s; paint(); lines.visible = ['land','wind'].includes(v); for (const t of T) if (t.c) t.el.style.opacity = (t.c==='riv' ? v==='land' || v==='water' : v==='ocean') ? 1 : 0; },
+  view(v, s) { view = v; q = s; paint(); lines.visible = ['land','wind'].includes(v); for (const t of T) if (t.c) t.el.style.opacity = (t.c==='peak' ? v==='land' : t.c==='riv' ? v==='land' || v==='water' : v==='ocean') ? 1 : 0; },
   mark(lon, lat) { ring.visible = lon != null; if (lon != null) ring.position.copy(at(lon,lat,.03)); },
   fly(lon, lat) { moved = true; const o = cam.position.clone().sub(ctl.target).setLength(9); ctl.target.set(X(lon),0,Z(lat)); cam.position.copy(ctl.target).add(o); ctl.update(); }};
 new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']}); matchMedia('(prefers-color-scheme:dark)').addEventListener('change',paint);

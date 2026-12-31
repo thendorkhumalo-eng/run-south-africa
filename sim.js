@@ -40,8 +40,13 @@ const Sim = (() => {
     ['port','Port of Durban',31.03,-29.88],['port','Port of Richards Bay',32.05,-28.8],['port','Port of Ngqura',25.69,-33.8],['port','Port of Cape Town',18.44,-33.91],['port','Port of Saldanha',17.97,-33.03],
     ['wind','Cookhouse wind farms',25.9,-32.85],['wind','Jeffreys Bay wind farm',24.8,-33.97],['wind','Noupoort wind farm',24.98,-31.2],['wind','Loeriesfontein wind farms',19.58,-30.45],['wind','Karoo wind farms near Sutherland',20.5,-32.85],
     ['hydro','Gariep Dam, 360 MW',25.5,-30.62],['hydro','Vanderkloof Dam, 240 MW',24.73,-29.99],['hydro','Ingula pumped storage, 1,332 MW',29.58,-28.28],['hydro','Drakensberg pumped storage, 1,000 MW',29.08,-28.57],['dam','Vaal Dam',28.12,-26.88],
+    ['plant','Secunda fuel plant',29.18,-26.55],['plant','Sasolburg chemicals',27.85,-26.83],
+    ['mine','Sishen iron ore mine',23.0,-27.75],['mine','Mogalakwena platinum mine',28.93,-23.98],['mine','Rustenburg platinum mines',27.35,-25.68],['mine','Venetia diamond mine',29.33,-22.43],['mine','Welkom gold mines',26.8,-28.05],['mine','Phalaborwa copper mine',31.13,-23.99],['mine','Hotazel manganese mines',22.93,-27.2],
+    ['airport','OR Tambo International Airport',28.24,-26.13],['airport','Cape Town International Airport',18.6,-33.97],['airport','King Shaka International Airport',31.12,-29.61],
     ['solar','Upington solar plants',21.35,-28.55],['solar','De Aar solar plants',24.0,-30.6],['solar','Kathu solar plants',23.0,-27.62]
   ];
+  // Main ranges: name, lon, lat, highest point in metres (about), shown from far away?
+  const MOUNTAINS = [['Drakensberg',29.35,-29.1,3450,1],['Table Mountain',18.41,-33.96,1085,1],['Cederberg',19.15,-32.45,2027,1],['Swartberg',22.3,-33.36,2325,1],['Soutpansberg',29.6,-22.98,1748,1],['Magaliesberg',27.5,-25.85,1852,0],['Waterberg',28.0,-24.4,2088,0],['Sneeuberg',24.7,-31.8,2504,0],['Amathole',27.0,-32.6,1954,0],['Mariepskop',30.87,-24.55,1945,0],['Hex River Mountains',19.65,-33.38,2249,0]];
   const W = typeof WATER !== 'undefined' ? WATER : typeof require !== 'undefined' ? require('./rivers.js') : {rivers:[]};
   const river = (lon, lat) => { // nearest river: how far, which one, and the point on it
     let b = {km:1e9}; for (const [name, rank, l] of W.rivers) for (let i = 1; i < l.length; i++) { const ax = l[i-1][0]*96, ay = l[i-1][1]*111, dx = l[i][0]*96-ax, dy = l[i][1]*111-ay, t = clamp(((lon*96-ax)*dx+(lat*111-ay)*dy)/(dx*dx+dy*dy||1),0,1), km = Math.hypot(lon*96-ax-t*dx, lat*111-ay-t*dy); if (km < b.km) b = {km, name, rank, lon:(ax+t*dx)/96, lat:(ay+t*dy)/111}; }
@@ -245,6 +250,6 @@ const Sim = (() => {
     return say;
   }
   function snap(s) { const a = totals(s), p = power(s), tr = trade(s); s.hist.push({t:s.t, un:+a.un.toFixed(2), margin:+p.margin.toFixed(2), homes:+a.homes.toFixed(3), dam:+a.dam.toFixed(1), bal:+tr.balance.toFixed(1), debt:+s.debt.toFixed(1), mood:+s.mood.toFixed(0), infl:+s.infl.toFixed(1)}); }
-  return {PROV, PLACES, place, GRID, EXISTING, gridKm, TYPES, LEVERS, FX, fresh, qName, power, trade, totals, gridFree, quote, order, remove, move, river, step, effect, snap, cfWind, clamp, count};
+  return {PROV, PLACES, place, GRID, EXISTING, MOUNTAINS, gridKm, TYPES, LEVERS, FX, fresh, qName, power, trade, totals, gridFree, quote, order, remove, move, river, step, effect, snap, cfWind, clamp, count};
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

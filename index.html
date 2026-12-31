@@ -59,7 +59,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 430px}
 #said button{position:absolute;right:2px;top:0;background:none;border:0;color:#fff;font-size:22px;min-width:44px}
 #globe{position:absolute;inset:0;display:none}.real #globe{display:block}.real #map,.real #tags{display:none}#credits{display:none;position:absolute;left:12px;right:12px;bottom:3px;font-size:13px;color:#fff;text-shadow:0 0 3px #000;max-height:26px;overflow:hidden}.real #credits{display:block}.real #talk{bottom:34px}.real #said{bottom:94px}#cbtn[aria-pressed=true]{background:var(--soft);border-color:var(--ink)}
 dialog{border:0;border-radius:10px;padding:22px;max-width:460px;width:calc(100% - 32px);background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}dialog form{display:grid;gap:10px}dialog input{min-height:44px;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:8px 10px}
-#flow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#nav{position:absolute;right:12px;top:104px;display:grid;gap:5px}#nav button{min-height:40px;min-width:50px;padding:4px 8px;border:0;background:#ffffffeb;color:#12262b;font-size:15px}#tags .riv{font-style:italic;color:#d9f6ff;opacity:0}
+#flow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#nav{position:absolute;right:12px;top:104px;display:grid;gap:5px}#nav button[aria-pressed=true]{background:var(--act);color:#fff}#nav button{min-height:40px;min-width:78px;padding:4px 8px;border:0;background:#ffffffeb;color:#12262b;font-size:15px}#tags .peak{text-shadow:0 0 3px #3c1f14,0 0 3px #3c1f14,0 1px 5px #3c1f14;opacity:0}#tags .riv{font-style:italic;color:#d9f6ff;opacity:0}
 #nomap{position:absolute;inset:0;display:grid;place-content:center;color:#fff;text-align:center;padding:24px}
 aside{border-left:1px solid var(--line);padding-bottom:30px}
 [role=tablist]{display:flex;position:sticky;top:0;background:var(--bg);z-index:3;border-bottom:1px solid var(--line);padding:0 8px}
@@ -71,7 +71,7 @@ aside{border-left:1px solid var(--line);padding-bottom:30px}
 <main>
 <section id="stage" aria-label="Map">
 <div id="map"><div id="nomap">Drawing the map…</div></div><canvas id="flow" aria-hidden="true"></canvas><div id="tags" aria-hidden="true"></div>
-<div id="nav" role="group" aria-label="Move the map"><button type="button" data-m="in" aria-label="Closer">+</button><button type="button" data-m="out" aria-label="Further">−</button><button type="button" data-m="tilt">Tilt</button><button type="button" data-m="home">All</button></div>
+<div id="nav" role="group" aria-label="Move the map"><button type="button" data-m="in" aria-label="Closer">+</button><button type="button" data-m="out" aria-label="Further">−</button><button type="button" data-m="tilt">Tilt</button><button type="button" data-m="turn" aria-pressed="false">Turn</button><button type="button" data-m="home">Recentre</button></div>
 <div id="credits"></div>
 <div class="chips" id="layers" role="group" aria-label="What the map shows"></div>
 <div id="key"></div>
@@ -101,7 +101,7 @@ h2+p{margin-top:6px}
 <aside>
 <div role="tablist" id="tabs"></div>
 <div role="tabpanel" id="news"><h2>What is on your desk</h2><p class="dim" id="newsnote"></p><button id="fresh" type="button" hidden>Get today's news</button><div id="items"></div><h3 id="logh" hidden>What happened</h3><div id="log"></div></div>
-<div role="tabpanel" id="build" hidden><h2>Build</h2><p class="dim">Pick a project, then tap the map or choose a town.</p><div id="site"></div><div id="types"></div><h3>On your map</h3><div id="mine"></div></div>
+<div role="tabpanel" id="build" hidden><h2>Build</h2><p class="dim">Pick a project, then tap the map or choose a town. Drag to move the map, right-drag to turn and tilt it, and use the wheel to zoom.</p><div id="site"></div><div id="types"></div><h3>On your map</h3><div id="mine"></div></div>
 <div role="tabpanel" id="area" hidden><h2 id="areah"></h2><label for="areap">Province<select id="areap"></select></label><div id="areab"></div></div>
 <div role="tabpanel" id="money" hidden><h2>Money and policy</h2><p class="dim" id="moneynote"></p><div id="levers"></div><h3 style="margin-top:18px">How it is going</h3><div class="spark" id="sparks"></div></div>
 <div role="tabpanel" id="trade" hidden><h2 id="tradeh"></h2><p class="dim">R billion a quarter. Builds, prices and duties move these.</p><h3>Exports</h3><div id="ex"></div><h3 style="margin-top:14px">Imports</h3><div id="im"></div><p class="dim sm" id="tradenote"></p></div>
@@ -111,7 +111,7 @@ h2+p{margin-top:6px}
 </main>
 <dialog id="gdlg" aria-labelledby="gh"><form id="gform"><h2 id="gh">Realistic 3D map</h2><p id="gsay" role="status" style="margin:0"></p><label for="gkey">Cesium token<input id="gkey" type="password" autocomplete="off" spellcheck="false" style="width:100%;margin-top:6px"></label><p class="sm dim" style="margin:0">Free, with no card: sign up at <a href="https://ion.cesium.com/signup/" target="_blank" rel="noopener">ion.cesium.com</a>, open Access Tokens and copy the default token. It stays in this browser and is only sent to Cesium.</p><button class="go">Save and open</button><button type="button" id="gforget">Forget the saved token</button><button type="button" id="gclose">Close</button></form></dialog>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script src="geo.js?v=3"></script><script src="rivers.js?v=3"></script><script src="sim.js?v=3"></script><script src="climate.js?v=3"></script><script src="live.js?v=3"></script><script src="briefing.js?v=3"></script><script src="regions.js?v=3"></script><script src="flow.js?v=3"></script><script src="ui.js?v=3"></script>
-<script src="globe.js?v=3"></script><script type="module" src="map.js?v=3"></script>
+<script src="geo.js?v=6"></script><script src="rivers.js?v=5"></script><script src="sim.js?v=5"></script><script src="climate.js?v=5"></script><script src="live.js?v=5"></script><script src="briefing.js?v=5"></script><script src="regions.js?v=5"></script><script src="flow.js?v=5"></script><script src="ui.js?v=5"></script>
+<script src="globe.js?v=6"></script><script type="module" src="map.js?v=5"></script>
 </body>
 </html>
