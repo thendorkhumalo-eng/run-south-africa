@@ -39,8 +39,13 @@ const Sim = (() => {
     ['nuclear','Koeberg nuclear station',18.43,-33.68],
     ['port','Port of Durban',31.03,-29.88],['port','Port of Richards Bay',32.05,-28.8],['port','Port of Ngqura',25.69,-33.8],['port','Port of Cape Town',18.44,-33.91],['port','Port of Saldanha',17.97,-33.03],
     ['wind','Cookhouse wind farms',25.9,-32.85],['wind','Jeffreys Bay wind farm',24.8,-33.97],['wind','Noupoort wind farm',24.98,-31.2],['wind','Loeriesfontein wind farms',19.58,-30.45],['wind','Karoo wind farms near Sutherland',20.5,-32.85],
+    ['hydro','Gariep Dam, 360 MW',25.5,-30.62],['hydro','Vanderkloof Dam, 240 MW',24.73,-29.99],['hydro','Ingula pumped storage, 1,332 MW',29.58,-28.28],['hydro','Drakensberg pumped storage, 1,000 MW',29.08,-28.57],['dam','Vaal Dam',28.12,-26.88],
     ['solar','Upington solar plants',21.35,-28.55],['solar','De Aar solar plants',24.0,-30.6],['solar','Kathu solar plants',23.0,-27.62]
   ];
+  const W = typeof WATER !== 'undefined' ? WATER : typeof require !== 'undefined' ? require('./rivers.js') : {rivers:[]};
+  const river = (lon, lat) => { // nearest river: how far, which one, and the point on it
+    let b = {km:1e9}; for (const [name, rank, l] of W.rivers) for (let i = 1; i < l.length; i++) { const ax = l[i-1][0]*96, ay = l[i-1][1]*111, dx = l[i][0]*96-ax, dy = l[i][1]*111-ay, t = clamp(((lon*96-ax)*dx+(lat*111-ay)*dy)/(dx*dx+dy*dy||1),0,1), km = Math.hypot(lon*96-ax-t*dx, lat*111-ay-t*dy); if (km < b.km) b = {km, name, rank, lon:(ax+t*dx)/96, lat:(ay+t*dy)/111}; }
+    return b; };
   const gridKm = (lon, lat) => {
     let best = 1e9; const kx = 96, ky = 111;
     for (const l of GRID) for (let i = 1; i < l.length; i++) {
@@ -57,6 +62,7 @@ const Sim = (() => {
     battery: {name:'Battery station', unit:'200 MW for 4 hours', group:'Power', cost:1.6, priv:2.4, q:3, team:1, bj:.2, pj:.03, gw:.2, words:['battery','batteries','storage']},
     grid:    {name:'Power lines', unit:'opens 1,000 MW of grid', group:'Power', cost:12, priv:0, q:5, team:3, bj:5, pj:.2, words:['power line','transmission','grid','powerline','pylon']},
     gas:     {name:'Gas power station', unit:'1,000 MW, burns imported gas', group:'Power', cost:4, priv:14, q:8, team:3, bj:3, pj:.3, gw:1, words:['gas plant','gas power','gas station','gas']},
+    hydro:   {name:'Hydropower dam', unit:'100 MW and extra water storage, on a river', group:'Power', cost:6, priv:4, q:12, team:4, bj:5, pj:.15, river:1, words:['hydro','hydropower','hydro dam','hydropower dam','hydroelectric','hydroelectric dam']},
     leaks:   {name:'Pipe repairs', unit:'cuts water lost in the province by 4 points', group:'Water', cost:3, priv:0, q:3, team:2, bj:3, pj:.5, words:['leak','pipe','fix the pipes','water loss']},
     dam:     {name:'Dam scheme', unit:'adds storage for the province', group:'Water', cost:10, priv:0, q:9, team:3, bj:4, pj:.2, words:['dam','reservoir']},
     desal:   {name:'Desalination plant', unit:'drinking water from the sea', group:'Water', cost:8, priv:2, q:5, team:2, bj:1.5, pj:.2, coast:1, words:['desalination','desal','sea water','seawater']},
@@ -91,7 +97,7 @@ const Sim = (() => {
 
   function power(s, q = s.t%4) {
     const peak = [28.5,32,33,28.5][q]*s.dem;
-    const firm = s.coal*s.eaf/100 + 1.6 + 3 + 3.2 + s.gas*.92 + s.batt*.8 + s.wind*.22 + s.solar*.05;
+    const firm = s.coal*s.eaf/100 + 1.6 + 3 + 3.2 + s.gas*.92 + s.batt*.8 + (s.hydro||0)*.7 + s.wind*.22 + s.solar*.05;
     return {peak, firm, margin:firm-peak};
   }
   function trade(s) {
@@ -124,12 +130,13 @@ const Sim = (() => {
   // What one order would cost and do, and why it might be refused.
   function quote(s, k, pl, n = 1) {
     const T = TYPES[k], km = gridKm(pl.lon, pl.lat), tt = totals(s); n = clamp(Math.round(n)||1, 1, 50);
-    const link = (k==='wind'||k==='solar'||k==='gas') ? km*.012 : 0;
+    const link = (k==='wind'||k==='solar'||k==='gas'||k==='hydro') ? km*.012 : 0;
     const r = {k, n, pl, cost:T.cost*n+link, priv:T.priv*n, q:T.q, km, jobs:T.bj*n, after:T.pj*n, team:T.team*n, why:''};
     if (k==='wind' || k==='solar') {
       r.cf = k==='wind' ? cfWind(pl.wind) : pl.sun; r.gwh = r.cf*876*n; r.houses = r.gwh/3.6*1000; r.free = gridFree(s, pl.prov);
       if (r.free < n*100) r.why = `${pl.prov} has room for only ${Math.max(0,Math.floor(r.free/100))*100} MW more on the grid. Build power lines there first.`;
     }
+    if (T.river) { const v = river(pl.lon,pl.lat); r.river = v; r.cf = clamp(.24+(9-v.rank)*.03+(pl.lon-24)*.015,.2,.5); r.gwh = r.cf*876*n; r.houses = r.gwh/3.6*1000; if (v.km>25) r.why = `${T.name} has to be on a river. Tap one of the blue rivers.`; }
     if (T.coast && !pl.coast) r.why = `${T.name} has to be on the coast.`;
     if (!r.why && r.team > tt.crewsFree) r.why = `Not enough building teams: this needs ${r.team} and ${tt.crewsFree} are free. Wait for projects to finish, or build skills colleges.`;
     if (!r.why && r.cost > s.money+.001) r.why = `That costs R${r.cost.toFixed(1)}bn and you have R${s.money.toFixed(1)}bn.`;
@@ -138,12 +145,12 @@ const Sim = (() => {
   function order(s, k, pl, n) {
     const r = quote(s, k, pl, n); if (r.why) return r;
     s.money -= r.cost; s.spent[s.spent.length-1] += r.cost;
-    s.build.push({k, n:r.n, place:pl.name, prov:pl.prov, lon:pl.lon, lat:pl.lat, left:r.q, q:r.q, cost:+r.cost.toFixed(2), at:s.t, cf:r.cf});
+    s.bid = (s.bid||0)+1; s.build.push({id:s.bid, k, n:r.n, place:pl.name, prov:pl.prov, lon:pl.lon, lat:pl.lat, left:r.q, q:r.q, cost:+r.cost.toFixed(2), at:s.t, cf:r.cf});
     return r;
   }
   function finish(s, b) {
     const T = TYPES[b.k], p = s.prov[b.prov], n = b.n;
-    if (b.k==='wind') s.wind += .1*n; if (b.k==='solar') s.solar += .1*n; if (b.k==='battery') s.batt += .2*n; if (b.k==='gas') s.gas += n;
+    if (b.k==='wind') s.wind += .1*n; if (b.k==='solar') s.solar += .1*n; if (b.k==='battery') s.batt += .2*n; if (b.k==='gas') s.gas += n; if (b.k==='hydro') { s.hydro = (s.hydro||0)+.1*n; p.extra = (p.extra||0)+.8*n; }
     if (b.k==='grid') p.grid += 1000*n; if (b.k==='leaks') p.nrw = Math.max(15, p.nrw-4*n);
     if (b.k==='dam') p.extra = (p.extra||0)+1.6*n; if (b.k==='desal') p.extra = (p.extra||0)+1.4*n; if (b.k==='farm') p.extra = (p.extra||0)-.12*n;
     if (b.k==='homes') p.homes = Math.max(0, p.homes-.01*n); if (b.k==='stands') p.homes = Math.max(0, p.homes-.0125*n);
@@ -154,6 +161,21 @@ const Sim = (() => {
   }
   function addJobs(p, m) { const lf = p.jobs/(1-p.un/100); p.jobs = clamp(p.jobs+m, .05, lf*.97); p.un = (1-p.jobs/lf)*100; }
 
+  // Editing the map: take a project away, or move one that is still being built
+  function remove(s, b) {
+    const T = TYPES[b.k], p = s.prov[b.prov]; let i = s.build.indexOf(b), back = 0;
+    if (i>=0) { s.build.splice(i,1); back = b.at===s.t ? b.cost : b.cost*.5*b.left/b.q; s.money += back; if (b.at===s.t) s.spent[s.spent.length-1] = Math.max(0,s.spent[s.spent.length-1]-b.cost); return {back, done:false}; }
+    i = s.done.indexOf(b); if (i<0) return null; s.done.splice(i,1); const n = b.n;
+    if (b.k==='wind') s.wind -= .1*n; if (b.k==='solar') s.solar -= .1*n; if (b.k==='battery') s.batt -= .2*n; if (b.k==='gas') s.gas -= n; if (b.k==='hydro') { s.hydro -= .1*n; p.extra -= .8*n; } if (b.k==='grid') p.grid -= 1000*n; if (b.k==='dam') p.extra -= 1.6*n; if (b.k==='desal') p.extra -= 1.4*n; if (b.k==='farm') p.extra += .12*n; if (b.k==='college') s.crews -= 2*n; if (b.k==='homes') p.homes += .01*n; if (b.k==='stands') p.homes += .0125*n;
+    addJobs(p, -T.pj*n/1000); return {back:0, done:true};
+  }
+  function move(s, b, pl) {
+    const T = TYPES[b.k]; if (!s.build.includes(b)) return 'It is already finished, so it cannot move. Remove it and build a new one instead.';
+    if (T.coast && !pl.coast) return `${T.name} has to be on the coast.`; if (T.river && river(pl.lon,pl.lat).km>25) return `${T.name} has to be on a river.`;
+    if ((b.k==='wind'||b.k==='solar') && gridFree(s,pl.prov)+(pl.prov===b.prov ? b.n*100 : 0) < b.n*100) return `${pl.prov} does not have enough room on the grid.`;
+    const fee = b.at===s.t ? 0 : b.cost*.1; if (fee>s.money) return `Moving it costs R${fee.toFixed(1)}bn and you have R${s.money.toFixed(1)}bn.`;
+    s.money -= fee; Object.assign(b, {place:pl.name, prov:pl.prov, lon:pl.lon, lat:pl.lat, cf:b.k==='wind' ? cfWind(pl.wind) : b.k==='solar' ? pl.sun : b.cf}); return {fee};
+  }
   const FX = {money:[-20,20], exports:[-15,15], imports:[-15,15], jobs:[-60,60], mood:[-10,10], inflation:[-1.5,1.5], growth:[-.5,.5], dams:[-15,15], power:[-4,4], homes:[-20,20]};
   function effect(s, fx = {}) {
     const g = k => clamp(+fx[k]||0, ...FX[k]);
@@ -187,7 +209,7 @@ const Sim = (() => {
     const y = 2027+Math.floor(s.t/4); if (y>=2029) s.coal = Math.max(14, s.coal-(y<2031 ? .25 : .38));
     s.roof += .12; s.solar += .12; s.wind += .1; // private projects already under way
     // Projects
-    const still = []; for (const b of s.build) { b.left--; if (b.left<=0) { finish(s,b); say.push(`Finished: ${b.n>1 ? b.n+' × ' : ''}${TYPES[b.k].name.toLowerCase()} at ${b.place}.`); } else still.push(b); } s.build = still;
+    const still = []; for (const b of s.build) { b.left--; if (b.left<=0) { finish(s,b); say.push(`Finished: ${b.n>1 ? b.n+' × ' : ''}${TYPES[b.k].name.toLowerCase()} ${/^(on|near) /.test(b.place) ? b.place : "at "+b.place}.`); } else still.push(b); } s.build = still;
     // Economy
     const avg = (s.spent[s.spent.length-1]+s.spent[s.spent.length-2])/2;
     const dry = Object.values(s.prov).filter(p => p.dam<30).length;
@@ -223,6 +245,6 @@ const Sim = (() => {
     return say;
   }
   function snap(s) { const a = totals(s), p = power(s), tr = trade(s); s.hist.push({t:s.t, un:+a.un.toFixed(2), margin:+p.margin.toFixed(2), homes:+a.homes.toFixed(3), dam:+a.dam.toFixed(1), bal:+tr.balance.toFixed(1), debt:+s.debt.toFixed(1), mood:+s.mood.toFixed(0), infl:+s.infl.toFixed(1)}); }
-  return {PROV, PLACES, place, GRID, EXISTING, gridKm, TYPES, LEVERS, FX, fresh, qName, power, trade, totals, gridFree, quote, order, step, effect, snap, cfWind, clamp, count};
+  return {PROV, PLACES, place, GRID, EXISTING, gridKm, TYPES, LEVERS, FX, fresh, qName, power, trade, totals, gridFree, quote, order, remove, move, river, step, effect, snap, cfWind, clamp, count};
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

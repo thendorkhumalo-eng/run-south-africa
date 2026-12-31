@@ -68,39 +68,10 @@ function paint() {
   else if (['jobs','homes','water'].includes(view) && state) for (const n of PN) { const p = state.prov[n], c = view==='jobs' ? ramp(R.bad,(p.un-15)/33) : view==='homes' ? ramp(R.bad,p.homes/p.pop/.065) : ramp(R.good,p.dam/100); g.fillStyle = `rgb(${c.map(Math.round)})`; g.fill(PP[n]); }
   else g.drawImage(relief,0,0,CW,CH);
   g.globalAlpha = view==='land' ? 1 : .55; g.drawImage(shade,0,0,CW,CH); g.globalAlpha = 1; if (dark) { g.fillStyle = 'rgba(5,25,30,.18)'; g.fillRect(0,0,CW,CH); } g.restore();
+  if (view==='land' || view==='water') { g.lineJoin = g.lineCap = 'round'; g.strokeStyle = g.fillStyle = view==='land' ? '#2c86ad' : '#12506b'; for (const [,r,l] of WATER.rivers) { g.lineWidth = r<=5 ? 5 : r<=6 ? 4 : r<=7 ? 3 : 2.2; g.beginPath(); l.forEach((c,i) => g[i ? 'lineTo' : 'moveTo'](px(c[0]),py(c[1]))); g.stroke(); } for (const [,l] of WATER.lakes) { g.beginPath(); l.forEach((c,i) => g[i ? 'lineTo' : 'moveTo'](px(c[0]),py(c[1]))); g.closePath(); g.fill(); g.lineWidth = 2; g.stroke(); } }
   g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2.2; for (const n of PN) g.stroke(PP[n]);
   g.strokeStyle = dark ? '#04262d' : '#073c47'; g.lineWidth = 1.4; g.setLineDash([]); g.stroke(NB);
   tex.needsUpdate = true;
-}
-
-// Moving air and water
-const N = innerWidth < 700 ? 380 : 800, TR = 7, fp = new Float32Array(N*TR*3), part = Array.from({length:N}, () => ({a:0})), segs = new Float32Array(N*(TR-1)*6);
-const fgeo = new THREE.BufferGeometry(); fgeo.setAttribute('position', new THREE.BufferAttribute(segs,3));
-const flow = new THREE.LineSegments(fgeo, new THREE.LineBasicMaterial({color:0xffffff, transparent:true, opacity:.8, depthWrite:false})); flow.frustumCulled = false; scene.add(flow);
-function drift(lon, lat) {
-  if (q===4 && CLIMATE.live?.flow.length>5) { let W = 0, e = 0, n = 0; for (const p of CLIMATE.live.flow) { const w = 1/((p[0]-lon)**2+(p[1]-lat)**2+.08)**2; W += w; e += w*p[2]; n += w*p[3]; } return [e/W*9,n/W*9]; }
-  let e = 0, n = 0;
-  for (const c of CLIMATE.currents) for (let i = 1; i < c.pts.length; i++) { const [ax,ay] = c.pts[i-1], [bx,by] = c.pts[i], dx = bx-ax, dy = by-ay, l = Math.hypot(dx,dy), t = Sim.clamp(((lon-ax)*dx+(lat-ay)*dy)/(l*l),0,1), d = Math.hypot(lon-ax-t*dx, lat-ay-t*dy), w = Math.exp(-d*d/(c.w*c.w*.45))*c.v*9; e += dx/l*w; n += dy/l*w; }
-  return [e,n];
-}
-function born(p, i) {
-  for (let k = 0; k < 12; k++) {
-    if (view==='ocean') { const c = CLIMATE.currents[Math.random()<.68 ? 0 : 1], j = 1+Math.floor(Math.random()*(c.pts.length-1)), t = Math.random(); p.x = c.pts[j-1][0]+(c.pts[j][0]-c.pts[j-1][0])*t+(Math.random()-.5)*1.6; p.y = c.pts[j-1][1]+(c.pts[j][1]-c.pts[j-1][1])*t+(Math.random()-.5)*1.2; if (isSea(p.x,p.y)) break; }
-    else { p.x = 15+Math.random()*19; p.y = -36+Math.random()*14.6; break; }
-  }
-  p.a = 30+Math.random()*90; p.new = 1;
-}
-function blow() {
-  if (view!=='wind' && view!=='ocean') { flow.visible = false; return; } flow.visible = true;
-  for (let i = 0; i < N; i++) {
-    const p = part[i], b = i*TR*3; if (p.a-- <= 0 || p.x<L0+.3 || p.x>R0-.3 || p.y<B0+.1 || p.y>T0-.2) born(p,i);
-    const [e,n] = view==='wind' ? CLIMATE.windAt(p.x,p.y,q) : drift(p.x,p.y); p.x += e*.0052; p.y += n*.0052;
-    if (view==='ocean' && p.a%6<1 && !isSea(p.x,p.y)) p.a = 0;
-    const x = X(p.x), y = view==='wind' ? Y(height(p.x,p.y))+.07 : .03, z = Z(p.y);
-    if (p.new) { for (let k = 0; k < TR; k++) fp.set([x,y,z], b+k*3); p.new = 0; } else { fp.copyWithin(b+3, b, b+(TR-1)*3); fp.set([x,y,z], b); }
-    for (let k = 0; k < TR-1; k++) segs.set(fp.subarray(b+k*3, b+k*3+6), (i*(TR-1)+k)*6);
-  }
-  fgeo.attributes.position.needsUpdate = true;
 }
 
 // Things that stand on the land
@@ -115,6 +86,7 @@ const make = {
   grid() { const o = new THREE.Group(); o.add(cyl(.004,.035,.26,mat.d,0,0,0,4), box3(.13,.008,.008,mat.d,0,.2), box3(.09,.008,.008,mat.d,0,.16)); return o; },
   gas() { const o = new THREE.Group(); o.add(box3(.16,.07,.1,mat.g), cyl(.013,.016,.17,mat.w,.05), cyl(.013,.016,.17,mat.w,0)); return o; },
   leaks() { const o = new THREE.Group(); const p = cyl(.022,.022,.2,mat.t,0,-.06); p.rotation.z = Math.PI/2; p.position.y = .03; o.add(p, cyl(.03,.03,.03,mat.r,0,.03), cyl(.006,.006,.03,mat.r,0,.06)); return o; },
+  hydro() { const o = make.dam(); o.add(box3(.07,.04,.05,mat.y,.1,0,.1), cyl(.012,.012,.09,mat.w,.1,0,.06)); return o; },
   dam() { const o = new THREE.Group(); o.add(box3(.2,.07,.025,mat.w,0,0,.05), box3(.19,.045,.1,mat.t,0,0,-.01)); return o; },
   desal() { const o = new THREE.Group(); o.add(box3(.13,.05,.09,mat.w), cyl(.035,.035,.07,mat.t,-.1), cyl(.035,.035,.07,mat.t,.1)); return o; },
   homes() { const o = new THREE.Group(); [[-.06,-.04],[.05,-.05],[-.02,.05],[.09,.04]].forEach(([x,z],i) => { const r = new THREE.Mesh(new THREE.ConeGeometry(.045,.03,4),i%2 ? mat.r : mat.k); r.rotation.y = .785; r.position.set(x,.058,z); o.add(box3(.055,.043,.055,mat.w,x,0,z), r); }); return o; },
@@ -146,7 +118,7 @@ function show(s) { // rebuild the models only when the list of projects changes
 
 // Names on the map
 const T = [['Johannesburg',28.05,-26.2,0],['Cape Town',18.42,-33.93,0],['Durban',31.02,-29.86,0],['Gqeberha',25.6,-33.96,0],['Bloemfontein',26.21,-29.12,1],['Upington',21.26,-28.45,1],['Polokwane',29.45,-23.9,1],['East London',27.91,-33.02,1],['Kimberley',24.76,-28.74,2],['De Aar',24.01,-30.65,2],['Mbombela',30.97,-25.47,1],['Mahikeng',25.64,-25.86,2],['Beaufort West',22.58,-32.35,2],['Richards Bay',32.04,-28.78,2],['Springbok',17.88,-29.66,2],['Jeffreys Bay',24.91,-34.05,3],['Mthatha',28.78,-31.59,2],['Lephalale',27.7,-23.67,3],['Sutherland',20.66,-32.4,3],['Musina',30.04,-22.35,3]]
-  .map(a => ({p:at(a[1],a[2],.05), r:a[3], c:'', n:a[0]})).concat([{p:at(33.1,-31.2), r:0, c:'sea warm', n:'Agulhas Current', s:'warm, fast'},{p:at(15.3,-31.4), r:0, c:'sea cold', n:'Benguela Current', s:'cold, slow'}]);
+  .map(a => ({p:at(a[1],a[2],.05), r:a[3], c:'', n:a[0]})).concat([{p:at(22.4,-29.2,.05), r:1, c:'riv', n:'Orange River'},{p:at(25.6,-27.95,.05), r:1, c:'riv', n:'Vaal River'},{p:at(28.3,-22.6,.05), r:1, c:'riv', n:'Limpopo River'},{p:at(30.6,-28.75,.05), r:2, c:'riv', n:'Tugela River'},{p:at(29.0,-31.0,.05), r:2, c:'riv', n:'Mzimvubu River'},{p:at(33.1,-31.2), r:0, c:'sea warm', n:'Agulhas Current', s:'warm, fast'},{p:at(15.3,-31.4), r:0, c:'sea cold', n:'Benguela Current', s:'cold, slow'}]);
 for (const t of T) { t.el = document.createElement('span'); t.el.className = t.c; t.el.textContent = t.n; if (t.s) t.el.append(Object.assign(document.createElement('small'),{textContent:t.s})); tags.append(t.el); }
 const pv = new THREE.Vector3(); let W = 1, H = 1;
 function label() {
@@ -163,14 +135,18 @@ let down = null; const ray = new THREE.Raycaster();
 renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX,e.clientY]);
 renderer.domElement.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX-down[0],e.clientY-down[1])>6) return; const b = renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1, 1-(e.clientY-b.top)/b.height*2), cam); const h = ray.intersectObject(ground)[0]; if (!h) return; const lon = lonOf(h.point.x), lat = latOf(h.point.z), prov = provAt(lon,lat); window.UI.tap(lon,lat,prov,!!prov && nearSea(lon,lat)); });
 let tick = 0;
-function frame() { if (!document.hidden && !asleep) { ctl.update(); const z = Sim.clamp(cam.position.distanceTo(ctl.target)/9.5,.7,2.3); if (Math.abs(z-zoom)>.03) { zoom = z; base.children.forEach(size); built.children.forEach(size); ring.scale.setScalar(z); } if (!still) { blow(); for (const r of spin) r.rotation.z -= .035; } if (tick++%2===0) label(); renderer.render(scene,cam); } requestAnimationFrame(frame); }
+function frame() { if (!document.hidden && !asleep) { ctl.update(); const z = Sim.clamp(cam.position.distanceTo(ctl.target)/9.5,.7,2.3); if (Math.abs(z-zoom)>.03) { zoom = z; base.children.forEach(size); built.children.forEach(size); ring.scale.setScalar(z); } if (!still) { for (const r of spin) r.rotation.z -= .035; } if (tick++%2===0) label(); renderer.render(scene,cam); } requestAnimationFrame(frame); }
 let asleep = false;
 const picture = (v, s) => { // the coloured field on its own, for the realistic map
   const f = {heat:(x,y) => ramp(R.heat, CLIMATE.heatAt(x,y,s)), wind:(x,y) => ramp(R.wind, CLIMATE.speedAt(x,y,s)), ocean:(x,y) => ramp(R.sea, CLIMATE.seaAt(x,y,s))}[v]; if (!f) return null;
   const c = Object.assign(document.createElement('canvas'),{width:CW/2,height:CH/2}), x = c.getContext('2d'); x.scale(.5,.5); if (v!=='ocean') x.clip(SA); x.drawImage(raster(f,12),0,0,CW,CH); if (v==='ocean') { x.globalCompositeOperation = 'destination-out'; x.fill(SA); x.fill(NB); } return c.toDataURL(); };
-window.Board = {show, make, picture, sleep(v) { asleep = v; }, where:(x,y) => { const p = provAt(x,y); return [p, !!p && nearSea(x,y)]; }, fresh() { for (const k of ['heat4','wind4','sea4']) delete keep[k]; paint(); }, home() { moved = false; home(); },
-  view(v, s) { view = v; q = s; for (const p of part) p.a = 0; paint(); lines.visible = ['land','wind'].includes(v); for (const t of T) if (t.c) t.el.style.opacity = v==='ocean' ? 1 : 0; if (still) for (let i = 0; i < 12; i++) blow(); },
+const pm = new THREE.Matrix4(), hit = new THREE.Raycaster(), mid = new THREE.Vector2();
+const spinTo = (r, phi) => { const o = cam.position.clone().sub(ctl.target), s = new THREE.Spherical().setFromVector3(o); s.radius = Sim.clamp(s.radius*r, ctl.minDistance, ctl.maxDistance); if (phi) s.phi = phi; cam.position.copy(ctl.target).add(o.setFromSpherical(s)); moved = true; ctl.update(); };
+window.Board = {show, make, picture, sea:isSea, height,
+  cam:() => ({m:pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, eye:null, centre:() => { hit.setFromCamera(mid, cam); const h = hit.intersectObject(ground)[0]; return h ? [lonOf(h.point.x), latOf(h.point.z)] : null; }, xyz:(lon,lat,o,high) => { o[0] = X(lon); o[1] = Y(height(lon,lat))+(high ? .07 : .02); o[2] = Z(lat); }}),
+  zoom:r => spinTo(r), tilt() { const p = new THREE.Spherical().setFromVector3(cam.position.clone().sub(ctl.target)).phi; spinTo(1, p<.75 ? 1.0 : p<1.1 ? 1.27 : .35); }, sleep(v) { asleep = v; }, where:(x,y) => { const p = provAt(x,y); return [p, !!p && nearSea(x,y)]; }, fresh() { for (const k of ['heat4','wind4','sea4']) delete keep[k]; paint(); }, home() { moved = false; home(); },
+  view(v, s) { view = v; q = s; paint(); lines.visible = ['land','wind'].includes(v); for (const t of T) if (t.c) t.el.style.opacity = (t.c==='riv' ? v==='land' || v==='water' : v==='ocean') ? 1 : 0; },
   mark(lon, lat) { ring.visible = lon != null; if (lon != null) ring.position.copy(at(lon,lat,.03)); },
   fly(lon, lat) { moved = true; const o = cam.position.clone().sub(ctl.target).setLength(9); ctl.target.set(X(lon),0,Z(lat)); cam.position.copy(ctl.target).add(o); ctl.update(); }};
 new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']}); matchMedia('(prefers-color-scheme:dark)').addEventListener('change',paint);
-window.UI.mapReady(); requestAnimationFrame(frame); window.dispatchEvent(new Event('board'));
+window.Relief = window.Board; window.UI.mapReady(); requestAnimationFrame(frame); window.dispatchEvent(new Event('board'));

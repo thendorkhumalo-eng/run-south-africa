@@ -12,7 +12,11 @@ const CLIMATE = (() => {
     {n:'Benguela Current', say:'cold, slow', pts:[[17.7,-35.2],[17.1,-33],[16.4,-31],[15.4,-28.6],[14.6,-26.6],[14,-24.6]], v:.35, w:.9}];
   const idw = (pts, lon, lat, cols) => { let W=0; const o = cols.map(() => 0); for (const p of pts) { const d = (p[0]-lon)**2+(p[1]-lat)**2+.05, w = 1/(d*d); W += w; cols.forEach((c,i) => o[i] += w*p[c]); } return o.map(x => x/W); };
   const mix = [0,.6,1,.35], gust = [1,.9,1.05,1.12];
-  return {heat, sea, currents,
+  const flowAt = (lon, lat, q) => { // sea current, m/s
+    if (q===4 && CLIMATE.live?.flow.length>5) return idw(CLIMATE.live.flow,lon,lat,[2,3]);
+    let e = 0, n = 0; for (const c of currents) for (let i = 1; i < c.pts.length; i++) { const [ax,ay] = c.pts[i-1], [bx,by] = c.pts[i], dx = bx-ax, dy = by-ay, l = Math.hypot(dx,dy), t = Math.min(1,Math.max(0,((lon-ax)*dx+(lat-ay)*dy)/(l*l))), d = Math.hypot(lon-ax-t*dx,lat-ay-t*dy), w = Math.exp(-d*d/(c.w*c.w*.45))*c.v*1.3; e += dx/l*w; n += dy/l*w; }
+    return [e,n]; };
+  return {heat, sea, currents, flowAt,
     heatAt:(lon,lat,q) => q===4 && CLIMATE.live ? idw(CLIMATE.live.heat,lon,lat,[2])[0] : idw(heat,lon,lat,[q%4+2])[0], seaAt:(lon,lat,q) => q===4 && CLIMATE.live?.sea.length>3 ? idw(CLIMATE.live.sea,lon,lat,[2])[0] : idw(sea,lon,lat,[q%4+2])[0],
     windAt:(lon,lat,q) => { if (q===4 && CLIMATE.live) return idw(CLIMATE.live.wind,lon,lat,[2,3]); const [a,b,c,d] = idw(wind,lon,lat,[2,3,4,5]), k = mix[q%4]; return [(a+(c-a)*k)*gust[q%4], (b+(d-b)*k)*gust[q%4]]; },
     speedAt:(lon,lat,q) => q===4 && CLIMATE.live ? idw(CLIMATE.live.wind,lon,lat,[4])[0] : idw(CLIMATE.sites||(CLIMATE.sites=Sim.PLACES.map(p => [p.lon,p.lat,p.wind,p.sun])),lon,lat,[2])[0]*gust[q%4],

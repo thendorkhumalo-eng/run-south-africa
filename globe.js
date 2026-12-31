@@ -1,7 +1,7 @@
 // The realistic 3D map: Cesium's globe with real terrain and satellite pictures, plus Google's 3D cities on request.
 // It needs a free Cesium ion token, typed by the visitor and kept in that browser only.
 {
-const VER = '1.148.1', MV = 2, CDN = `https://cdn.jsdelivr.net/npm/cesium@${VER}/Build/Cesium/`, KEY = 'rsa-cesium-token', $ = i => document.getElementById(i);
+const VER = '1.148.1', MV = 3, CDN = `https://cdn.jsdelivr.net/npm/cesium@${VER}/Build/Cesium/`, KEY = 'rsa-cesium-token', $ = i => document.getElementById(i);
 let C, viewer, relief, over, proj, here, pins, drape, cities, state, view = 'land', q = 0, sig = '', loading, turn = 0;
 const token = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
 const tell = t => { $('gsay').textContent = t; if (!$('gdlg').open) $('gdlg').showModal(); };
@@ -21,10 +21,12 @@ async function enter() {
     relief ||= window.Board; $('stage').classList.add('real'); const first = !viewer;
     if (first) {
       const [ground, picture] = await Promise.all([C.createWorldTerrainAsync({requestVertexNormals:true}), C.createWorldImageryAsync({style:C.IonWorldImageryStyle.AERIAL})]);
-      const box = document.createElement('div'); box.id = 'globe'; $('stage').insertBefore(box, $('tags'));
+      const box = document.createElement('div'); box.id = 'globe'; $('stage').insertBefore(box, $('flow'));
       viewer = new C.Viewer(box, {terrainProvider:ground, baseLayer:new C.ImageryLayer(picture), animation:false, timeline:false, baseLayerPicker:false, geocoder:false, homeButton:false, sceneModePicker:false, navigationHelpButton:false, fullscreenButton:false, infoBox:false, selectionIndicator:false, creditContainer:$('credits'), requestRenderMode:true, maximumRenderTimeChange:Infinity});
       viewer.clock.currentTime = C.JulianDate.fromIso8601('2026-12-31T09:00:00Z'); viewer.clock.shouldAnimate = false; // steady late-morning light
-      viewer.scene.globe.depthTestAgainstTerrain = true; viewer.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+      const G = viewer.scene.globe; G.enableLighting = true; G.dynamicAtmosphereLighting = false; G.showGroundAtmosphere = false; G.lambertDiffuseMultiplier = 1.25; G.vertexShadowDarkness = .25; G.depthTestAgainstTerrain = true;
+      const f = C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(25,-29)), ray = C.Matrix4.multiplyByPointAsVector(f, new C.Cartesian3(.62,-.45,-.64), new C.Cartesian3()); viewer.scene.light = new C.DirectionalLight({direction:C.Cartesian3.normalize(ray,ray), intensity:2.4}); // steady light from the north-west, so slopes show
+      viewer.camera.moveEnd.addEventListener(rise); viewer.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
       [over, here, proj, pins] = ['over','here','proj','pins'].map(n => { const d = new C.CustomDataSource(n); viewer.dataSources.add(d); return d; });
       standing();
       viewer.screenSpaceEventHandler.setInputAction(e => {
@@ -38,9 +40,12 @@ async function enter() {
 function leave() { $('stage').classList.remove('real'); $('cbtn').hidden = true; if (viewer) viewer.useDefaultRenderLoop = false; if (relief) { relief.sleep(false); window.Board = relief; window.UI.mapReady(); } $('gbtn').textContent = 'Realistic 3D map'; $('gbtn').disabled = false; }
 async function city() { // Google's photorealistic tiles, through Cesium. No geocoder is used on this page, as their terms require.
   const b = $('cbtn'); if (cities) { cities.show = !cities.show; } else { b.disabled = true; b.textContent = 'Loading…'; try { cities = await C.createGooglePhotorealistic3DTileset({onlyUsingWithGoogleGeocoder:true}); viewer.scene.primitives.add(cities); } catch (e) { window.UI.live && tell(why(e)); } b.disabled = false; }
-  const on = !!cities?.show; viewer.scene.globe.show = !on; b.setAttribute('aria-pressed', on); b.textContent = on ? 'Google 3D cities: on' : 'Google 3D cities'; draw();
+  const on = !!cities?.show; viewer.scene.globe.show = !on; rise(); b.setAttribute('aria-pressed', on); b.textContent = on ? 'Google 3D cities: on' : 'Google 3D cities'; draw();
 }
-function start(sec) { const w = viewer.canvas.clientWidth, h = viewer.canvas.clientHeight; viewer.camera.flyToBoundingSphere(new C.BoundingSphere(C.Cartesian3.fromDegrees(24.9,-28.9),1), {offset:new C.HeadingPitchRange(0,C.Math.toRadians(-64),2350000/Math.min(1,Math.max(.45,w/h*.95))), duration:sec}); }
+const lookAt = (lon, lat, range, pitch, sec, head = 0) => viewer.camera.flyToBoundingSphere(new C.BoundingSphere(C.Cartesian3.fromDegrees(lon,lat,relief.height(lon,lat)*(range<60000 ? 1.3 : 1)),1), {offset:new C.HeadingPitchRange(head,C.Math.toRadians(pitch),range), duration:sec, complete:rise});
+function start(sec) { const w = viewer.canvas.clientWidth, h = viewer.canvas.clientHeight; lookAt(24.9, -29.6, 2150000/Math.min(1,Math.max(.45,w/h*.95)), -50, sec); }
+// Mountains are stretched when you look from far away, so the land reads as 3D, and shrink to true size as you come down
+let tall = 0; function rise() { if (!viewer) return; const h = viewer.camera.positionCartographic.height, e = cities?.show ? 1 : h>700000 ? 9 : h>300000 ? 5 : h>90000 ? 2.6 : 1.3; if (e!==tall) { tall = e; viewer.scene.verticalExaggeration = e; } draw(); }
 
 const rgb = c => C.Color.fromCssColorString(c), at = (lon, lat, h = 0) => C.Cartesian3.fromDegrees(lon, lat, h);
 const RAMP = {heat:[[8,63,111,181],[15,143,192,216],[21,243,230,176],[27,242,162,74],[32,217,74,43],[37,141,22,38]], sea:[[12,43,79,158],[16,63,147,196],[20,121,199,189],[23,240,207,109],[26,232,128,63],[29,201,58,44]], bad:[[0,246,236,210],[.5,231,154,82],[1,168,36,32]], good:[[0,168,36,32],[.35,231,154,82],[.7,207,224,214],[1,31,127,147]]};
@@ -49,7 +54,6 @@ function label(src, lon, lat, text, back = '#12262b', near) {
   const n = back[0]==='r' ? back.match(/\d+/g).map(Number) : [18,38,43], light = n[0]*.3+n[1]*.6+n[2]*.1 > 140;
   src.entities.add({position:at(lon,lat), label:{text, font:'600 14px Barlow, sans-serif', scaleByDistance:new C.NearFarScalar(1e6,1,4e6,.8), fillColor:light ? rgb('#12262b') : C.Color.WHITE, showBackground:true, backgroundColor:rgb(back).withAlpha(.92), backgroundPadding:new C.Cartesian2(7,4), heightReference:C.HeightReference.CLAMP_TO_GROUND, pixelOffset:new C.Cartesian2(0,near ? -70 : 0), disableDepthTestDistance:Infinity, eyeOffset:new C.Cartesian3(0,0,near ? -900 : 0)}});
 }
-const arrow = (x, y, e, n, len, colour) => { const s = Math.hypot(e,n)||1, a = e/s*len, b = n/s*len; over.entities.add({polyline:{positions:[at(x-a,y-b,9000), at(x+a,y+b,9000)], width:11, material:new C.PolylineArrowMaterialProperty(rgb(colour)), arcType:C.ArcType.NONE}}); };
 async function overlay() {
   if (!viewer || !state) return; const mine = ++turn, live = q===4 && CLIMATE.live; over.entities.suspendEvents(); over.entities.removeAll();
   for (const [name, p] of Object.entries(state.prov)) for (const r of GEO.land[name]) {
@@ -59,10 +63,12 @@ async function overlay() {
   }
   if (view==='land' || view==='wind') for (const l of Sim.GRID) over.entities.add({polyline:{positions:l.map(c => at(c[0],c[1])), width:3, clampToGround:true, material:rgb('#f0b429')}});
   const show = n => { const p = Sim.place(n); return [p, p.lon, p.lat]; }, main = ['Cape Town','Gqeberha','De Aar','Sutherland','Johannesburg','Durban','Upington','Polokwane','Bloemfontein','Mthatha','Mbombela','Springbok'];
+  if (view==='land' || view==='water') { for (const [,r,l] of WATER.rivers) over.entities.add({polyline:{positions:l.map(c => at(c[0],c[1])), width:r<=5 ? 4 : r<=6 ? 3.4 : r<=7 ? 2.8 : 2.2, clampToGround:true, material:rgb('#3fb0e6').withAlpha(.9)}});
+    [['Orange River',22.4,-29.2],['Vaal River',25.6,-27.95],['Limpopo River',28.3,-22.6],['Tugela River',30.6,-28.75],['Mzimvubu River',29.05,-31.05]].forEach(([n,x,y]) => over.entities.add({position:at(x,y), label:{text:n, font:'italic 600 13px Barlow, sans-serif', fillColor:rgb('#d9f6ff'), outlineColor:rgb('#0a3d57'), outlineWidth:4, style:C.LabelStyle.FILL_AND_OUTLINE, heightReference:C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance:Infinity, distanceDisplayCondition:new C.DistanceDisplayCondition(0,2100000)}})); }
   if (view==='land') main.slice(0,8).filter(n => n!=='Sutherland').forEach(n => { const [,x,y] = show(n); label(over,x,y,n); });
-  if (view==='wind') { (live ? live.wind : Sim.PLACES.map(p => { const [e,n] = CLIMATE.windAt(p.lon,p.lat,q); return [p.lon,p.lat,e,n,CLIMATE.speedAt(p.lon,p.lat,q)]; })).forEach(([x,y,e,n,v]) => arrow(x,y,e,n,.14+v*.035,'#ffffff')); main.forEach(n => { const [,x,y] = show(n); label(over,x,y,`${n} ${CLIMATE.speedAt(x,y,q).toFixed(0)} m/s`); }); }
+  if (view==='wind') { main.forEach(n => { const [,x,y] = show(n); label(over,x,y,`${n} ${CLIMATE.speedAt(x,y,q).toFixed(0)} m/s`); }); }
   if (view==='heat') main.concat('Musina','Kimberley','Beaufort West').forEach(n => { const [,x,y] = show(n), t = CLIMATE.heatAt(x,y,q); label(over,x,y,`${n} ${Math.round(t)}°`,tint(RAMP.heat,t)); });
-  if (view==='ocean') { CLIMATE.sea.forEach(([x,y]) => { const t = CLIMATE.seaAt(x,y,q); label(over,x,y,Math.round(t)+'°',tint(RAMP.sea,t)); }); if (live && live.flow.length) live.flow.forEach(([x,y,e,n]) => arrow(x,y,e,n,.22+Math.min(1.8,Math.hypot(e,n))*.4,'#ffffff')); else CLIMATE.currents.forEach((c,i) => over.entities.add({polyline:{positions:c.pts.map(p => at(p[0],p[1],9000)), width:22, material:new C.PolylineArrowMaterialProperty(rgb(i ? '#4fb3ea' : '#ff7a4a'))}})); }
+  if (view==='ocean') { CLIMATE.sea.forEach(([x,y]) => { const t = CLIMATE.seaAt(x,y,q); label(over,x,y,Math.round(t)+'°',tint(RAMP.sea,t)); }); }
   over.entities.resumeEvents(); projects(); draw();
   // The coloured field, laid over the land or sea
   const old = drape; drape = null; const pic = relief.picture(view, q); let next = null;
@@ -71,11 +77,11 @@ async function overlay() {
 }
 // What the country already has: always on the map, with names as you come closer
 function standing() {
-  const big = {coal:3400, nuclear:3200, port:3000, wind:2200, solar:3000}, px = {coal:36, nuclear:32, port:34, wind:40, solar:30};
+  const big = {hydro:3200, dam:3000, coal:3400, nuclear:3200, port:3000, wind:2200, solar:3000}, px = {hydro:34, dam:30, coal:36, nuclear:32, port:34, wind:40, solar:30};
   here.entities.suspendEvents();
   Sim.EXISTING.forEach(([k,name,lon,lat]) => { const n = k==='wind' ? 7 : k==='solar' ? 4 : 1; for (let i = 0; i < n; i++) { const a = i*2.4, r = .012*Math.sqrt(i), p = at(lon+r*Math.cos(a)*1.15, lat+r*Math.sin(a));
-      here.entities.add({position:p, orientation:C.Transforms.headingPitchRollQuaternion(p,new C.HeadingPitchRoll(.4+i*.6,0,0)), model:{uri:`models/${k}.glb?v=${MV}`, scale:big[k], minimumPixelSize:i ? 0 : px[k], maximumScale:400000, heightReference:C.HeightReference.CLAMP_TO_GROUND, silhouetteColor:C.Color.fromCssColorString('#12262b'), silhouetteSize:i ? 0 : 1}}); }
-    here.entities.add({position:at(lon,lat), label:{text:name, font:'600 13px Barlow, sans-serif', fillColor:C.Color.WHITE, outlineColor:C.Color.fromCssColorString('#0a2a31'), outlineWidth:4, style:C.LabelStyle.FILL_AND_OUTLINE, verticalOrigin:C.VerticalOrigin.TOP, pixelOffset:new C.Cartesian2(0,8), heightReference:C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance:Infinity, distanceDisplayCondition:new C.DistanceDisplayCondition(0,900000)}}); });
+      here.entities.add({position:p, orientation:C.Transforms.headingPitchRollQuaternion(p,new C.HeadingPitchRoll(.4+i*.6,0,0)), model:{enableVerticalExaggeration:false, uri:`models/${k}.glb?v=${MV}`, scale:big[k], minimumPixelSize:i ? 0 : px[k], maximumScale:400000, heightReference:C.HeightReference.CLAMP_TO_GROUND, silhouetteColor:C.Color.fromCssColorString('#12262b'), silhouetteSize:i ? 0 : 1}}); }
+    here.entities.add({position:at(lon,lat), label:{text:name, font:'600 13px Barlow, sans-serif', fillColor:C.Color.WHITE, outlineColor:C.Color.fromCssColorString('#0a2a31'), outlineWidth:4, style:C.LabelStyle.FILL_AND_OUTLINE, verticalOrigin:C.VerticalOrigin.TOP, pixelOffset:new C.Cartesian2(0,8), heightReference:C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance:Infinity, distanceDisplayCondition:new C.DistanceDisplayCondition(0,320000)}}); });
   here.entities.resumeEvents();
 }
 function projects() {
@@ -83,14 +89,19 @@ function projects() {
   proj.entities.suspendEvents(); proj.entities.removeAll(); const towns = {};
   for (const [b,d] of all.slice(-120)) { const t = towns[b.lon.toFixed(2)+b.lat.toFixed(2)] ||= {b, list:[], n:0}; t.list.push(`${b.n} × ${Sim.TYPES[b.k].name.toLowerCase()}${d ? '' : ' (building)'}`);
     const c = b.k==='wind' ? Math.min(20,b.n*5) : Math.min(5,b.n); for (let i = 0; i < c && t.n < 40; i++) { const k = t.n++, a = k*2.4, r = .011*Math.sqrt(k+.4), p = at(b.lon+r*Math.cos(a)*1.15, b.lat+r*Math.sin(a));
-      proj.entities.add({position:p, orientation:C.Transforms.headingPitchRollQuaternion(p,new C.HeadingPitchRoll(k*.65,0,0)), model:{uri:`models/${b.k}.glb?v=${MV}`, scale:(d ? 1 : .7)*(b.k==='wind' ? 2000 : 2600), minimumPixelSize:i ? 0 : 50, maximumScale:400000, heightReference:C.HeightReference.CLAMP_TO_GROUND, color:d ? C.Color.WHITE : rgb('#ffd36b'), colorBlendMode:C.ColorBlendMode.MIX, colorBlendAmount:d ? 0 : .45}}); } }
+      proj.entities.add({position:p, orientation:C.Transforms.headingPitchRollQuaternion(p,new C.HeadingPitchRoll(k*.65,0,0)), model:{enableVerticalExaggeration:false, uri:`models/${b.k}.glb?v=${MV}`, scale:(d ? 1 : .7)*(b.k==='wind' ? 2000 : 2600), minimumPixelSize:i ? 0 : 50, maximumScale:400000, heightReference:C.HeightReference.CLAMP_TO_GROUND, color:d ? C.Color.WHITE : rgb('#ffd36b'), colorBlendMode:C.ColorBlendMode.MIX, colorBlendAmount:d ? 0 : .45}}); } }
   Object.values(towns).forEach(t => label(proj, t.b.lon, t.b.lat, t.list.slice(-3).join(', '), '#c62f23', 1)); proj.entities.resumeEvents(); draw();
 }
 const board = {
   show(s) { state = s; if (['jobs','homes','water'].includes(view)) overlay(); else projects(); },
   view(v, s) { view = v; q = s; overlay(); }, fresh() {}, where:(a,b) => relief.where(a,b), home:() => start(1.2),
   mark(lon, lat) { pins.entities.removeAll(); if (lon != null) pins.entities.add({position:at(lon,lat), point:{pixelSize:15, color:rgb('#c62f23'), outlineColor:C.Color.WHITE, outlineWidth:3, heightReference:C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance:Infinity}}); draw(); },
-  fly(lon, lat) { const h = viewer.scene.globe.getHeight(C.Cartographic.fromDegrees(lon,lat)) || 600; viewer.camera.flyToBoundingSphere(new C.BoundingSphere(at(lon,lat,h),1), {offset:new C.HeadingPitchRange(.35,C.Math.toRadians(-20),11000), duration:2.4}); }
+  sea:(a,b) => relief.sea(a,b), height:(a,b) => relief.height(a,b),
+  cam() { const c = viewer.camera, e = c.positionWC, ell = C.Ellipsoid.WGS84, tmp = board.t ||= new C.Cartesian3(), k = cities?.show ? 1 : tall||1; board.m ||= new C.Matrix4(); C.Matrix4.multiply(c.frustum.projectionMatrix, c.viewMatrix, board.m);
+    return {m:board.m, eye:[e.x,e.y,e.z], centre() { const p = c.pickEllipsoid(new C.Cartesian2(viewer.canvas.clientWidth/2, viewer.canvas.clientHeight/2)); if (!p) return null; const g = C.Cartographic.fromCartesian(p); return [C.Math.toDegrees(g.longitude), C.Math.toDegrees(g.latitude)]; }, xyz(lon, lat, o, high) { C.Cartesian3.fromDegrees(lon, lat, relief.height(lon,lat)*k+(high ? 2500 : 60), ell, tmp); o[0] = tmp.x; o[1] = tmp.y; o[2] = tmp.z; }}; },
+  zoom(r) { const h = viewer.camera.positionCartographic.height; r<1 ? viewer.camera.zoomIn(h*(1-r)*1.2) : viewer.camera.zoomOut(h*(r-1)*1.2); rise(); },
+  tilt() { const c = board.cam().centre() || [24.9,-29.6], p = C.Math.toDegrees(viewer.camera.pitch), d = C.Cartesian3.distance(viewer.camera.positionWC, C.Cartesian3.fromDegrees(...c)); lookAt(c[0], c[1], d, p<-65 ? -48 : p<-36 ? -26 : -80, .9, viewer.camera.heading); },
+  fly(lon, lat) { lookAt(lon, lat, 13000, -22, 2.4, .35); }
 };
 $('gbtn').addEventListener('click', () => $('stage').classList.contains('real') ? leave() : enter()); $('cbtn').addEventListener('click', city);
 $('gform').addEventListener('submit', e => { e.preventDefault(); const k = $('gkey').value.trim(); $('gkey').value = ''; if (!/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(k)) return void ($('gsay').textContent = 'That does not look like a Cesium token. It is one very long code that starts with eyJ.');
