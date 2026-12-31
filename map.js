@@ -131,7 +131,7 @@ const make = {
 const base = new THREE.Group(), built = new THREE.Group(), lines = new THREE.Group(); scene.add(base, built, lines);
 let zoom = 2; const size = o => o.scale.setScalar(o.userData.s*zoom); // models grow as you pull back, so they stay readable
 const put = (grp, k, lon, lat, s = 1, turn = .4) => { const o = make[k](); o.position.copy(at(lon,lat)); o.userData.s = s; o.rotation.y = turn; size(o); grp.add(o); return o; };
-[['coal',29.35,-26.05],['coal',28.95,-26.1],['coal',29.8,-27.1],['coal',29.6,-25.95],['coal',27.56,-23.7],['coal',29.35,-26.75],['nuclear',18.44,-33.68],['port',31.05,-29.88],['port',32.05,-28.8],['port',25.69,-33.8],['port',18.43,-33.9],['port',17.97,-33.03],['wind',25.9,-32.85],['wind',24.7,-33.95],['wind',24.95,-31.1],['wind',19.5,-30.9],['wind',20.55,-32.75],['solar',21.35,-28.6],['solar',24.1,-30.5],['solar',19.35,-29.2]].forEach(a => put(base,a[0],a[1],a[2],.72));
+Sim.EXISTING.forEach(a => put(base,a[0],a[2],a[3],.72));
 for (const l of Sim.GRID) { const v = []; for (let i = 1; i < l.length; i++) for (let k = 0; k < 14; k++) { const t = k/14; v.push(at(l[i-1][0]+(l[i][0]-l[i-1][0])*t, l[i-1][1]+(l[i][1]-l[i-1][1])*t, .09)); } v.push(at(...l[l.length-1],.09)); lines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({color:0x2a1d3d, transparent:true, opacity:.8}))); }
 const ring = new THREE.Mesh(new THREE.RingGeometry(.12,.16,32).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xd7372b, side:THREE.DoubleSide, depthTest:false})); ring.visible = false; ring.renderOrder = 5; scene.add(ring);
 let sig = '';

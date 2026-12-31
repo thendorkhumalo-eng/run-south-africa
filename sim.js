@@ -33,6 +33,14 @@ const Sim = (() => {
     [[24.8,-30.6],[25.2,-32],[25.6,-33.8]], [[25.6,-33.8],[27.9,-32.9]], [[29.2,-26.3],[29.9,-27.7],[30.9,-29.7],[32,-28.8],[29.9,-27.7]],
     [[28.1,-26.3],[27.7,-23.7]], [[28.1,-26.3],[29.4,-23.9]], [[29.2,-26.3],[31,-25.5]], [[26.2,-29.1],[24.8,-28.7],[21.3,-28.4]], [[28.1,-26.3],[25.6,-25.9]], [[18.6,-33.8],[18.4,-31.7]]
   ];
+  // Some of the big things already standing. Positions are approximate. kind, name, lon, lat
+  const EXISTING = [
+    ['coal','Kusile power station',28.92,-25.92],['coal','Kendal power station',28.97,-26.09],['coal','Duvha power station',29.34,-25.96],['coal','Tutuka power station',29.35,-26.78],['coal','Majuba power station',29.77,-27.1],['coal','Medupi power station',27.56,-23.71],
+    ['nuclear','Koeberg nuclear station',18.43,-33.68],
+    ['port','Port of Durban',31.03,-29.88],['port','Port of Richards Bay',32.05,-28.8],['port','Port of Ngqura',25.69,-33.8],['port','Port of Cape Town',18.44,-33.91],['port','Port of Saldanha',17.97,-33.03],
+    ['wind','Cookhouse wind farms',25.9,-32.85],['wind','Jeffreys Bay wind farm',24.8,-33.97],['wind','Noupoort wind farm',24.98,-31.2],['wind','Loeriesfontein wind farms',19.58,-30.45],['wind','Karoo wind farms near Sutherland',20.5,-32.85],
+    ['solar','Upington solar plants',21.35,-28.55],['solar','De Aar solar plants',24.0,-30.6],['solar','Kathu solar plants',23.0,-27.62]
+  ];
   const gridKm = (lon, lat) => {
     let best = 1e9; const kx = 96, ky = 111;
     for (const l of GRID) for (let i = 1; i < l.length; i++) {
@@ -215,6 +223,6 @@ const Sim = (() => {
     return say;
   }
   function snap(s) { const a = totals(s), p = power(s), tr = trade(s); s.hist.push({t:s.t, un:+a.un.toFixed(2), margin:+p.margin.toFixed(2), homes:+a.homes.toFixed(3), dam:+a.dam.toFixed(1), bal:+tr.balance.toFixed(1), debt:+s.debt.toFixed(1), mood:+s.mood.toFixed(0), infl:+s.infl.toFixed(1)}); }
-  return {PROV, PLACES, place, GRID, gridKm, TYPES, LEVERS, FX, fresh, qName, power, trade, totals, gridFree, quote, order, step, effect, snap, cfWind, clamp, count};
+  return {PROV, PLACES, place, GRID, EXISTING, gridKm, TYPES, LEVERS, FX, fresh, qName, power, trade, totals, gridFree, quote, order, step, effect, snap, cfWind, clamp, count};
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
