@@ -1,8 +1,8 @@
 // The realistic 3D map: Cesium's globe with real terrain and satellite pictures, plus Google's 3D cities on request.
 // It needs a free Cesium ion token, typed by the visitor and kept in that browser only.
 {
-const VER = '1.148.1', MV = 4, CDN = `https://cdn.jsdelivr.net/npm/cesium@${VER}/Build/Cesium/`, KEY = 'rsa-cesium-token', $ = i => document.getElementById(i);
-let C, viewer, relief, over, proj, here, pins, drape, cities, state, view = 'land', q = 0, sig = '', loading, turn = 0;
+const VER = '1.148.1', MV = 5, CDN = `https://cdn.jsdelivr.net/npm/cesium@${VER}/Build/Cesium/`, KEY = 'rsa-cesium-token', $ = i => document.getElementById(i);
+let wantCities = false, C, viewer, relief, over, proj, here, pins, drape, cities, state, view = 'land', q = 0, sig = '', loading, turn = 0;
 const token = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
 const tell = t => { $('gsay').textContent = t; if (!$('gdlg').open) $('gdlg').showModal(); };
 const draw = () => viewer?.scene.requestRender();
@@ -13,6 +13,8 @@ const library = () => loading ||= new Promise((yes, no) => {
 });
 const why = e => e?.statusCode===401 || e?.statusCode===403 || e?.statusCode===404 ? 'Cesium did not accept this token. Copy the default token again from the Access Tokens page and paste it here.' : e?.statusCode===429 ? 'The free monthly allowance for this Cesium account is used up. The built-in map still works.' : (e?.message || 'The realistic map did not load.');
 
+// The land as one fixed model: every zoom level is cut from the same heights, so nothing changes shape as it loads
+const land = () => { const S = new C.GeographicTilingScheme(), n = 65, deg = C.Math.toDegrees; return new C.CustomHeightmapTerrainProvider({width:n, height:n, tilingScheme:S, credit:'Heights: Mapzen Terrain Tiles, AWS Open Data', callback:(x,y,l) => { const r = S.tileXYToRectangle(x,y,l), o = new Float32Array(n*n), w = deg(r.west), t = deg(r.north), dx = deg(r.east-r.west)/(n-1), dy = deg(r.north-r.south)/(n-1); if (w>TERRAIN.box[2] || deg(r.east)<TERRAIN.box[0] || deg(r.south)>TERRAIN.box[3] || t<TERRAIN.box[1]) return o; for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) o[k] = TERRAIN.standing(w+i*dx, t-j*dy); return o; }}); };
 async function enter() {
   if (!token()) return tell('Paste your free Cesium token to turn on the realistic 3D map.');
   const b = $('gbtn'); b.disabled = true; b.textContent = 'Loading…';
@@ -20,13 +22,14 @@ async function enter() {
     C = await library(); C.Ion.defaultAccessToken = token();
     relief ||= window.Board; $('stage').classList.add('real'); const first = !viewer;
     if (first) {
-      const [ground, picture] = await Promise.all([C.createWorldTerrainAsync({requestVertexNormals:true}), C.createWorldImageryAsync({style:C.IonWorldImageryStyle.AERIAL})]);
+      const [ground, picture] = await Promise.all([TERRAIN.ready.then(land), C.createWorldImageryAsync({style:C.IonWorldImageryStyle.AERIAL})]);
       const box = document.createElement('div'); box.id = 'globe'; $('stage').insertBefore(box, $('flow'));
       viewer = new C.Viewer(box, {terrainProvider:ground, baseLayer:new C.ImageryLayer(picture), animation:false, timeline:false, baseLayerPicker:false, geocoder:false, homeButton:false, sceneModePicker:false, navigationHelpButton:false, fullscreenButton:false, infoBox:false, selectionIndicator:false, creditContainer:$('credits'), requestRenderMode:true, maximumRenderTimeChange:Infinity});
       viewer.clock.currentTime = C.JulianDate.fromIso8601('2026-12-31T09:00:00Z'); viewer.clock.shouldAnimate = false; // steady late-morning light
-      const G = viewer.scene.globe; G.enableLighting = true; G.dynamicAtmosphereLighting = false; G.showGroundAtmosphere = false; G.lambertDiffuseMultiplier = 1.25; G.vertexShadowDarkness = .25; G.depthTestAgainstTerrain = true;
+      const G = viewer.scene.globe; G.enableLighting = false; G.cartographicLimitRectangle = C.Rectangle.fromDegrees(...TERRAIN.box); G.preloadSiblings = true; G.tileCacheSize = 500; G.loadingDescendantLimit = 40; G.maximumScreenSpaceError = 1.7;
+      const sc = viewer.scene; sc.skyAtmosphere.show = false; sc.skyBox.show = false; sc.sun.show = false; sc.moon.show = false; sc.fog.enabled = false; sc.backgroundColor = C.Color.fromCssColorString('#0b3f4c'); G.baseColor = C.Color.fromCssColorString('#0f5566'); G.dynamicAtmosphereLighting = false; G.showGroundAtmosphere = false; G.lambertDiffuseMultiplier = 1.25; G.vertexShadowDarkness = .25; G.depthTestAgainstTerrain = true;
       const f = C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(25,-29)), ray = C.Matrix4.multiplyByPointAsVector(f, new C.Cartesian3(.62,-.45,-.64), new C.Cartesian3()); viewer.scene.light = new C.DirectionalLight({direction:C.Cartesian3.normalize(ray,ray), intensity:2.4}); // steady light from the north-west, so slopes show
-      viewer.camera.moveEnd.addEventListener(rise); viewer.camera.percentageChanged = .12; viewer.camera.changed.addEventListener(rise); viewer.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+      viewer.camera.moveEnd.addEventListener(rise); viewer.camera.percentageChanged = .01; viewer.camera.changed.addEventListener(rise); viewer.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
       [over, here, proj, pins] = ['over','here','proj','pins'].map(n => { const d = new C.CustomDataSource(n); viewer.dataSources.add(d); return d; });
       standing(); hands(turning()); mouse(viewer.canvas);
       viewer.screenSpaceEventHandler.setInputAction(e => {
@@ -38,11 +41,12 @@ async function enter() {
   } catch (e) { leave(); tell(why(e)); }
 }
 function leave() { $('stage').classList.remove('real'); $('cbtn').hidden = true; if (viewer) viewer.useDefaultRenderLoop = false; if (relief) { relief.sleep(false); window.Board = relief; window.UI.mapReady(); } $('gbtn').textContent = 'Realistic 3D map'; $('gbtn').disabled = false; }
-async function city() { // Google's photorealistic tiles, through Cesium. No geocoder is used on this page, as their terms require.
-  const b = $('cbtn'); if (cities) { cities.show = !cities.show; } else { b.disabled = true; b.textContent = 'Loading…'; try { cities = await C.createGooglePhotorealistic3DTileset({onlyUsingWithGoogleGeocoder:true}); viewer.scene.primitives.add(cities); } catch (e) { window.UI.live && tell(why(e)); } b.disabled = false; }
-  const on = !!cities?.show; viewer.scene.globe.show = !on; rise(); b.setAttribute('aria-pressed', on); b.textContent = on ? 'Google 3D cities: on' : 'Google 3D cities'; draw();
+async function city() { // Google's photorealistic tiles, through Cesium, once you are close enough. No geocoder is used here, as their terms require.
+  const b = $('cbtn'); wantCities = !wantCities;
+  if (wantCities && !cities) { b.disabled = true; b.textContent = 'Loading…'; try { cities = await C.createGooglePhotorealistic3DTileset({onlyUsingWithGoogleGeocoder:true}); cities.show = false; viewer.scene.primitives.add(cities); } catch (e) { wantCities = false; tell(why(e)); } b.disabled = false; }
+  if (!wantCities && cities) { cities.show = false; viewer.scene.globe.show = true; } b.setAttribute('aria-pressed', wantCities); b.textContent = wantCities ? 'Google 3D cities: on' : 'Google 3D cities'; rise(); if (wantCities) window.UI.note('Google 3D cities are on. Zoom in close on a city to see them. From further out you see the South Africa model.');
 }
-const lookAt = (lon, lat, range, pitch, sec, head = 0) => { const k = stretch(range); if (k<tall) lift(k); viewer.camera.flyToBoundingSphere(new C.BoundingSphere(C.Cartesian3.fromDegrees(lon,lat,relief.height(lon,lat)*k),1), {offset:new C.HeadingPitchRange(head,C.Math.toRadians(pitch),range), duration:sec, complete:rise}); };
+const lookAt = (lon, lat, range, pitch, sec, head = 0) => { const k = stretch(range); viewer.camera.flyToBoundingSphere(new C.BoundingSphere(C.Cartesian3.fromDegrees(lon,lat,relief.height(lon,lat)*k),1), {offset:new C.HeadingPitchRange(head,C.Math.toRadians(pitch),range), duration:sec, complete:rise}); };
 // Where the middle of the screen meets the land
 const pivot = () => { const s = viewer.scene, m = new C.Cartesian2(viewer.canvas.clientWidth/2, viewer.canvas.clientHeight/2), r = viewer.camera.getPickRay(m); return (s.globe.show && s.globe.pick(r,s)) || viewer.camera.pickEllipsoid(m); };
 function pose(p) { const c = viewer.camera, l = C.Matrix4.multiplyByPoint(C.Matrix4.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(p), new C.Matrix4()), c.positionWC, new C.Cartesian3()), r = C.Cartesian3.magnitude(l); return {p, r, head:Math.atan2(-l.x,-l.y), pitch:-Math.asin(Sim.clamp(l.z/r,-1,1))}; }
@@ -59,9 +63,10 @@ function start(sec) { const w = viewer.canvas.clientWidth, h = viewer.canvas.cli
 // Mountains are stretched when you look from far away, so the land reads as 3D, and shrink to true size as you come down
 const turning = () => document.querySelector('[data-m=turn]').getAttribute('aria-pressed')==='true';
 let tall = 0;
-const stretch = d => d>1500000 ? 62 : d>800000 ? 42 : d>420000 ? 24 : d>210000 ? 12 : d>95000 ? 5.5 : d>42000 ? 2.6 : cities?.show ? 1 : 1.5; // by distance to the middle of the view, so tilting never changes it
-function lift(k) { if (k!==tall) { tall = k; viewer.scene.verticalExaggeration = k; } if (drape?.hill) drape.show = k>=5; draw(); }
-function rise() { if (!viewer) return; const m = new C.Cartesian2(viewer.canvas.clientWidth/2, viewer.canvas.clientHeight/2), p = viewer.camera.pickEllipsoid(m); if (p) lift(stretch(C.Cartesian3.distance(p, viewer.camera.positionWC))); }
+const stretch = d => near(d) ? 1 : Sim.clamp(1.7*Math.pow(d/20000,.72), 1.7, 48); // one smooth curve, so mountains keep the same look at every zoom
+const near = d => !!wantCities && d<140000;
+function lift(k) { if (Math.abs(k-tall)>tall*.012) { tall = k; viewer.scene.verticalExaggeration = k; } draw(); }
+function rise() { if (!viewer) return; const m = new C.Cartesian2(viewer.canvas.clientWidth/2, viewer.canvas.clientHeight/2), p = viewer.camera.pickEllipsoid(m); if (!p) return; const d = C.Cartesian3.distance(p, viewer.camera.positionWC); if (cities) { const on = near(d); if (cities.show!==on) { cities.show = on; viewer.scene.globe.show = !on; } } lift(stretch(d)); }
 
 const rgb = c => C.Color.fromCssColorString(c), at = (lon, lat, h = 0) => C.Cartesian3.fromDegrees(lon, lat, h);
 const RAMP = {heat:[[8,63,111,181],[15,143,192,216],[21,243,230,176],[27,242,162,74],[32,217,74,43],[37,141,22,38]], sea:[[12,43,79,158],[16,63,147,196],[20,121,199,189],[23,240,207,109],[26,232,128,63],[29,201,58,44]], bad:[[0,246,236,210],[.5,231,154,82],[1,168,36,32]], good:[[0,168,36,32],[.35,231,154,82],[.7,207,224,214],[1,31,127,147]]};
@@ -88,7 +93,7 @@ async function overlay() {
   over.entities.resumeEvents(); projects(); draw();
   // The coloured field, laid over the land or sea
   const old = drape; drape = null; const pic = relief.picture(view, q); let next = null;
-  if (pic) { const [w,s,e,n] = GEO.box; next = new C.ImageryLayer(await C.SingleTileImageryProvider.fromUrl(pic, {rectangle:C.Rectangle.fromDegrees(w,s,e,n)}), {alpha:view==='land' ? .95 : .62}); next.hill = view==='land'; }
+  if (pic) { const [w,s,e,n] = GEO.box; next = new C.ImageryLayer(await C.SingleTileImageryProvider.fromUrl(pic, {rectangle:C.Rectangle.fromDegrees(w,s,e,n)}), {alpha:view==='land' ? .95 : .62});  }
   if (old) viewer.imageryLayers.remove(old); if (mine!==turn) return; if (next) { viewer.imageryLayers.add(next); drape = next; rise(); } draw();
 }
 // What the country already has: always on the map, with names as you come closer

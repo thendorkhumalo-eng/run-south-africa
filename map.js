@@ -2,16 +2,9 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 const {box, dem, land} = GEO, [L0, B0, R0, T0] = box, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const raw = Uint8Array.from(atob(dem.b64), c => c.charCodeAt(0));
-const cell = (i, j) => raw[Sim.clamp(j,0,dem.h-1)*dem.w+Sim.clamp(i,0,dem.w-1)];
-const cub = (a,b,c,d,t) => b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)));
-function height(lon, lat) {
-  const x = (lon-dem.lon0)/dem.d, y = (dem.lat0-lat)/dem.d, i = Math.floor(x), j = Math.floor(y), r = [];
-  for (let k = -1; k < 3; k++) r.push(cub(cell(i-1,j+k),cell(i,j+k),cell(i+1,j+k),cell(i+2,j+k),x-i));
-  return Math.max(0, cub(...r, y-j))*dem.m;
-}
+const height = TERRAIN.height;
 const X = lon => (lon-24.6)*.875, Z = lat => -(lat+29), Y = m => m/3000*1.35;
-const lonOf = x => x/.875+24.6, latOf = z => -z-29, at = (lon, lat, up = 0) => new THREE.Vector3(X(lon), Y(height(lon,lat))+up, Z(lat));
+const lonOf = x => x/.875+24.6, latOf = z => -z-29, at = (lon, lat, up = 0) => new THREE.Vector3(X(lon), Y(TERRAIN.standing(lon,lat))+up, Z(lat));
 const inRing = (r, x, y) => { let c = false; for (let i = 0, j = r.length-1; i < r.length; j = i++) if ((r[i][1]>y) !== (r[j][1]>y) && x < (r[j][0]-r[i][0])*(y-r[i][1])/(r[j][1]-r[i][1])+r[i][0]) c = !c; return c; };
 const PN = Object.keys(Sim.PROV), others = Object.keys(land).filter(k => !PN.includes(k));
 const provAt = (x, y) => PN.find(p => land[p].some(r => inRing(r,x,y))) || null;
@@ -26,8 +19,8 @@ ctl.target.set(0,0,.1); ctl.enableDamping = !still; ctl.minDistance = 3; ctl.max
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9a8a70, 2.2)); const sun = new THREE.DirectionalLight(0xfff2d8, 2.4); sun.position.set(-6,9,-4); scene.add(sun);
 
 // Terrain
-const nx = 260, ny = 190, geo = new THREE.PlaneGeometry(1,1,nx,ny), pos = geo.attributes.position;
-for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) { const lon = L0+(R0-L0)*i/nx, lat = T0+(B0-T0)*j/ny; pos.setXYZ(k, X(lon), Y(height(lon,lat)), Z(lat)); }
+const nx = 520, ny = 380, geo = new THREE.PlaneGeometry(1,1,nx,ny), pos = geo.attributes.position;
+const shape = () => { for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) { const lon = L0+(R0-L0)*i/nx, lat = T0+(B0-T0)*j/ny; pos.setXYZ(k, X(lon), Y(TERRAIN.standing(lon,lat)), Z(lat)); } pos.needsUpdate = true; geo.computeBoundingSphere(); }; shape();
 const S = 92, CW = Math.round((R0-L0)*S), CH = Math.round((T0-B0)*S), cv = Object.assign(document.createElement('canvas'), {width:CW, height:CH}), g = cv.getContext('2d');
 const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
 const ground = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:tex, side:THREE.DoubleSide})); scene.add(ground);
@@ -51,8 +44,8 @@ function raster(fn, step = 8) { // small picture of a value field, scaled up smo
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k += 4) { const v = fn(L0+(i+.5)*step/S, T0-(j+.5)*step/S); im.data[k]=v[0]; im.data[k+1]=v[1]; im.data[k+2]=v[2]; im.data[k+3]=v[3]??255; }
   x.putImageData(im,0,0); return c;
 }
-const relief = raster((x,y) => ramp(R.land, height(x,y)), 4);
-const shade = raster((x,y) => { const e = .07, dx = height(x-e,y)-height(x+e,y), dy = height(x,y+e)-height(x,y-e), s = Sim.clamp((dx+dy)/900, -1, 1); return s < 0 ? [40,20,30,-s*150] : [255,250,225,s*105]; }, 4);
+let relief, shade; const bake = () => { relief = raster((x,y) => ramp(R.land, height(x,y)), 3);
+shade = raster((x,y) => { const e = TERRAIN.fine ? .022 : .07, dx = height(x-e,y)-height(x+e,y), dy = height(x,y+e)-height(x,y-e), s = Sim.clamp((dx+dy)/(TERRAIN.fine ? 420 : 900), -1, 1); return s < 0 ? [40,20,30,-s*150] : [255,250,225,s*105]; }, 4); }; bake();
 const keep = {}; const cached = (k, f) => keep[k] || (keep[k] = f());
 let view = 'land', q = 0, state = null;
 function paint() {
@@ -105,9 +98,9 @@ const make = {
 };
 const base = new THREE.Group(), built = new THREE.Group(), lines = new THREE.Group(); scene.add(base, built, lines);
 let zoom = 2; const size = o => o.scale.setScalar(o.userData.s*zoom); // models grow as you pull back, so they stay readable
-const put = (grp, k, lon, lat, s = 1, turn = .4) => { const o = make[k](); o.position.copy(at(lon,lat)); o.userData.s = s; o.rotation.y = turn; size(o); grp.add(o); return o; };
+const put = (grp, k, lon, lat, s = 1, turn = .4) => { const o = make[k](); o.position.copy(at(lon,lat)); o.userData.s = s; o.userData.x = lon; o.userData.y = lat; o.rotation.y = turn; size(o); grp.add(o); return o; };
 Sim.EXISTING.forEach(a => put(base,a[0],a[2],a[3],.72));
-for (const l of Sim.GRID) { const v = []; for (let i = 1; i < l.length; i++) for (let k = 0; k < 14; k++) { const t = k/14; v.push(at(l[i-1][0]+(l[i][0]-l[i-1][0])*t, l[i-1][1]+(l[i][1]-l[i-1][1])*t, .09)); } v.push(at(...l[l.length-1],.09)); lines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({color:0x2a1d3d, transparent:true, opacity:.8}))); }
+const wires = () => { for (const l of Sim.GRID) { const v = []; for (let i = 1; i < l.length; i++) for (let k = 0; k < 14; k++) { const t = k/14; v.push(at(l[i-1][0]+(l[i][0]-l[i-1][0])*t, l[i-1][1]+(l[i][1]-l[i-1][1])*t, .09)); } v.push(at(...l[l.length-1],.09)); lines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({color:0x2a1d3d, transparent:true, opacity:.8}))); } }; wires();
 const ring = new THREE.Mesh(new THREE.RingGeometry(.12,.16,32).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xd7372b, side:THREE.DoubleSide, depthTest:false})); ring.visible = false; ring.renderOrder = 5; scene.add(ring);
 let sig = '';
 function show(s) { // rebuild the models only when the list of projects changes
@@ -121,7 +114,7 @@ function show(s) { // rebuild the models only when the list of projects changes
 
 // Names on the map
 const T = [['Johannesburg',28.05,-26.2,0],['Cape Town',18.42,-33.93,0],['Durban',31.02,-29.86,0],['Gqeberha',25.6,-33.96,0],['Bloemfontein',26.21,-29.12,1],['Upington',21.26,-28.45,1],['Polokwane',29.45,-23.9,1],['East London',27.91,-33.02,1],['Kimberley',24.76,-28.74,2],['De Aar',24.01,-30.65,2],['Mbombela',30.97,-25.47,1],['Mahikeng',25.64,-25.86,2],['Beaufort West',22.58,-32.35,2],['Richards Bay',32.04,-28.78,2],['Springbok',17.88,-29.66,2],['Jeffreys Bay',24.91,-34.05,3],['Mthatha',28.78,-31.59,2],['Lephalale',27.7,-23.67,3],['Sutherland',20.66,-32.4,3],['Musina',30.04,-22.35,3]]
-  .map(a => ({p:at(a[1],a[2],.05), r:a[3], c:'', n:a[0]})).concat(Sim.MOUNTAINS.map(([n,x,y,,top]) => ({p:at(x,y,.05), r:top ? 1 : 2, c:'peak', n:'▲ '+n})), [{p:at(22.4,-29.2,.05), r:1, c:'riv', n:'Orange River'},{p:at(25.6,-27.95,.05), r:1, c:'riv', n:'Vaal River'},{p:at(28.3,-22.6,.05), r:1, c:'riv', n:'Limpopo River'},{p:at(30.6,-28.75,.05), r:2, c:'riv', n:'Tugela River'},{p:at(29.0,-31.0,.05), r:2, c:'riv', n:'Mzimvubu River'},{p:at(33.1,-31.2), r:0, c:'sea warm', n:'Agulhas Current', s:'warm, fast'},{p:at(15.3,-31.4), r:0, c:'sea cold', n:'Benguela Current', s:'cold, slow'}]);
+  .map(a => ({x:a[1], y:a[2], p:at(a[1],a[2],.05), r:a[3], c:'', n:a[0]})).concat(Sim.MOUNTAINS.map(([n,x,y,,top]) => ({x, y, p:at(x,y,.05), r:top ? 1 : 2, c:'peak', n:'▲ '+n})), [{p:at(22.4,-29.2,.05), r:1, c:'riv', n:'Orange River'},{p:at(25.6,-27.95,.05), r:1, c:'riv', n:'Vaal River'},{p:at(28.3,-22.6,.05), r:1, c:'riv', n:'Limpopo River'},{p:at(30.6,-28.75,.05), r:2, c:'riv', n:'Tugela River'},{p:at(29.0,-31.0,.05), r:2, c:'riv', n:'Mzimvubu River'},{p:at(33.1,-31.2), r:0, c:'sea warm', n:'Agulhas Current', s:'warm, fast'},{p:at(15.3,-31.4), r:0, c:'sea cold', n:'Benguela Current', s:'cold, slow'}]);
 for (const t of T) { t.el = document.createElement('span'); t.el.className = t.c; t.el.textContent = t.n; if (t.s) t.el.append(Object.assign(document.createElement('small'),{textContent:t.s})); tags.append(t.el); }
 const pv = new THREE.Vector3(); let W = 1, H = 1;
 function label() {
@@ -141,16 +134,18 @@ let tick = 0;
 function frame() { if (!document.hidden && !asleep) { ctl.update(); const z = Sim.clamp(cam.position.distanceTo(ctl.target)/9.5,.7,2.3); if (Math.abs(z-zoom)>.03) { zoom = z; base.children.forEach(size); built.children.forEach(size); ring.scale.setScalar(z); } if (!still) { for (const r of spin) r.rotation.z -= .035; } if (tick++%2===0) label(); renderer.render(scene,cam); } requestAnimationFrame(frame); }
 let asleep = false;
 const picture = (v, s) => { // the coloured field on its own, for the realistic map
-  if (v==='land') { const c = Object.assign(document.createElement('canvas'),{width:CW/2,height:CH/2}), x = c.getContext('2d'); x.scale(.5,.5); x.clip(path([...PN,'LSO','SWZ'])); x.globalAlpha = .62; x.drawImage(relief,0,0,CW,CH); x.globalAlpha = 1; x.drawImage(shade,0,0,CW,CH); x.globalAlpha = .55; x.drawImage(shade,0,0,CW,CH); return c.toDataURL(); }
+  if (v==='land') { const c = Object.assign(document.createElement('canvas'),{width:CW,height:CH}), x = c.getContext('2d'); x.fillStyle = 'rgba(196,190,166,.9)'; x.fill(path(others.filter(n => n!=='LSO' && n!=='SWZ'))); x.clip(path([...PN,'LSO','SWZ'])); x.globalAlpha = .5; x.drawImage(relief,0,0,CW,CH); x.globalAlpha = 1; x.drawImage(shade,0,0,CW,CH); x.globalAlpha = .55; x.drawImage(shade,0,0,CW,CH); return c.toDataURL(); }
   const f = {heat:(x,y) => ramp(R.heat, CLIMATE.heatAt(x,y,s)), wind:(x,y) => ramp(R.wind, CLIMATE.speedAt(x,y,s)), ocean:(x,y) => ramp(R.sea, CLIMATE.seaAt(x,y,s))}[v]; if (!f) return null;
   const c = Object.assign(document.createElement('canvas'),{width:CW/2,height:CH/2}), x = c.getContext('2d'); x.scale(.5,.5); if (v!=='ocean') x.clip(SA); x.drawImage(raster(f,12),0,0,CW,CH); if (v==='ocean') { x.globalCompositeOperation = 'destination-out'; x.fill(SA); x.fill(NB); } return c.toDataURL(); };
 const pm = new THREE.Matrix4(), hit = new THREE.Raycaster(), mid = new THREE.Vector2();
 const spinTo = (r, phi) => { const o = cam.position.clone().sub(ctl.target), s = new THREE.Spherical().setFromVector3(o); s.radius = Sim.clamp(s.radius*r, ctl.minDistance, ctl.maxDistance); if (phi) s.phi = phi; cam.position.copy(ctl.target).add(o.setFromSpherical(s)); moved = true; ctl.update(); };
-window.Board = {turn(on) { ctl.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = on ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; }, show, make, picture, sea:isSea, height,
-  cam:() => ({m:pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, eye:null, centre:() => { hit.setFromCamera(mid, cam); const h = hit.intersectObject(ground)[0]; return h ? [lonOf(h.point.x), latOf(h.point.z)] : null; }, xyz:(lon,lat,o,high) => { o[0] = X(lon); o[1] = Y(height(lon,lat))+(high ? .07 : .02); o[2] = Z(lat); }}),
+window.Board = {turn(on) { ctl.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = on ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; }, show, make, picture, sea:isSea, height:TERRAIN.standing,
+  cam:() => ({m:pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, eye:null, centre:() => { hit.setFromCamera(mid, cam); const h = hit.intersectObject(ground)[0]; return h ? [lonOf(h.point.x), latOf(h.point.z)] : null; }, xyz:(lon,lat,o,high) => { o[0] = X(lon); o[1] = Y(TERRAIN.standing(lon,lat))+(high ? .07 : .02); o[2] = Z(lat); }}),
   zoom:r => spinTo(r), tilt() { const p = new THREE.Spherical().setFromVector3(cam.position.clone().sub(ctl.target)).phi; spinTo(1, p<.75 ? 1.0 : p<1.1 ? 1.27 : .35); }, sleep(v) { asleep = v; }, where:(x,y) => { const p = provAt(x,y); return [p, !!p && nearSea(x,y)]; }, fresh() { for (const k of ['heat4','wind4','sea4']) delete keep[k]; paint(); }, home() { moved = false; home(); },
   view(v, s) { view = v; q = s; paint(); lines.visible = ['land','wind'].includes(v); for (const t of T) if (t.c) t.el.style.opacity = (t.c==='peak' ? v==='land' : t.c==='riv' ? v==='land' || v==='water' : v==='ocean') ? 1 : 0; },
   mark(lon, lat) { ring.visible = lon != null; if (lon != null) ring.position.copy(at(lon,lat,.03)); },
   fly(lon, lat) { moved = true; const o = cam.position.clone().sub(ctl.target).setLength(9); ctl.target.set(X(lon),0,Z(lat)); cam.position.copy(ctl.target).add(o); ctl.update(); }};
 new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']}); matchMedia('(prefers-color-scheme:dark)').addEventListener('change',paint);
-window.Relief = window.Board; window.UI.mapReady(); requestAnimationFrame(frame); window.dispatchEvent(new Event('board'));
+window.Relief = window.Board;
+// When the detailed heights arrive, rebuild the model once and leave it alone after that
+TERRAIN.ready.then(ok => { if (!ok) return; shape(); bake(); for (const k in keep) if (/^(heat|wind)/.test(k)) delete keep[k]; paint(); for (const o of base.children) o.position.copy(at(o.userData.x, o.userData.y)); sig = ''; if (state) show(state); for (const l of T) if (l.x!=null) l.p.copy(at(l.x,l.y,.05)); lines.clear(); wires(); }); window.UI.mapReady(); requestAnimationFrame(frame); window.dispatchEvent(new Event('board'));
