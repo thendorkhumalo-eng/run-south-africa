@@ -215,7 +215,7 @@ $('mic').addEventListener('click', () => { if ($('mic').getAttribute('aria-press
 function boot(hot) {
   let g = hot && hot.json ? load(hot) : null; if (!g) try { g = load(localStorage.getItem(KEY)); } catch {}
   s = g || start(); drawLayers(); setTab(tab); if (window.Board) window.UI.mapReady();
-  setTimeout(() => { if ($('nomap')) $('nomap').textContent = 'The 3D map could not load here. You can still build by choosing towns.'; }, 15000);
+  setTimeout(() => { if ($('nomap')) $('nomap').textContent = 'The 3D map could not load here. You can still build by choosing towns.'; }, 45000);
 }
 window.claude?.hot?.snapshot(() => ({at:savedAt, json:JSON.stringify(s)}));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);

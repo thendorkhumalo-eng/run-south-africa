@@ -6,6 +6,7 @@
 <meta name="claude:search" content="A country management game and planning simulator for South Africa on a 3D relief map. The player runs the country quarter by quarter from January 2027 to 2039: placing wind farms, power lines, homes, water projects, factories, rail and ports, setting budgets, and deciding on real news. Shows wind, heat, ocean currents, jobs, housing, water, power, imports and exports, and writes an implementation plan from national down to site level.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<link rel="modulepreload" href="map.js?v=8"><link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js">
 <style>
 :root{color-scheme:light dark;--sea:light-dark(#0f7285,#0a4552);--bg:light-dark(#ffffff,#10262c);--soft:light-dark(#eef3ee,#18343b);--ink:light-dark(#12262b,#eef4f1);--dim:light-dark(#4b6066,#a9bfc0);--line:light-dark(#cfdad6,#2c4a51);--red:light-dark(#c62f23,#ff7a68);--act:#c62f23;--gold:#f0b429;--good:light-dark(#1b7a4b,#6fd09c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -111,7 +112,7 @@ h2+p{margin-top:6px}
 </main>
 <dialog id="gdlg" aria-labelledby="gh"><form id="gform"><h2 id="gh">Realistic 3D map</h2><p id="gsay" role="status" style="margin:0"></p><label for="gkey">Cesium token<input id="gkey" type="password" autocomplete="off" spellcheck="false" style="width:100%;margin-top:6px"></label><p class="sm dim" style="margin:0">Free, with no card: sign up at <a href="https://ion.cesium.com/signup/" target="_blank" rel="noopener">ion.cesium.com</a>, open Access Tokens and copy the default token. It stays in this browser and is only sent to Cesium.</p><button class="go">Save and open</button><button type="button" id="gforget">Forget the saved token</button><button type="button" id="gclose">Close</button></form></dialog>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script src="geo.js?v=7"></script><script src="rivers.js?v=7"></script><script src="sim.js?v=7"></script><script src="climate.js?v=7"></script><script src="terrain.js?v=7"></script><script src="live.js?v=7"></script><script src="briefing.js?v=7"></script><script src="regions.js?v=7"></script><script src="flow.js?v=7"></script><script src="ui.js?v=7"></script>
-<script src="globe.js?v=7"></script><script type="module" src="map.js?v=7"></script>
+<script src="geo.js?v=8"></script><script src="rivers.js?v=8"></script><script src="sim.js?v=8"></script><script src="climate.js?v=8"></script><script src="terrain.js?v=8"></script><script src="live.js?v=8"></script><script src="briefing.js?v=8"></script><script src="regions.js?v=8"></script><script src="flow.js?v=8"></script><script src="ui.js?v=8"></script>
+<script src="globe.js?v=8"></script><script type="module" src="map.js?v=8"></script>
 </body>
 </html>

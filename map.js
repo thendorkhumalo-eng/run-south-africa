@@ -1,6 +1,9 @@
 // The 3D map: relief from real heights, painted layers, moving wind and sea, and what you build.
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+window.dispatchEvent(new Event('mapcode')); // the map's code is here, so the heights may load now
+// Wait for the real heights, so the land appears once, finished. After 15 seconds, start with the simpler shape.
+await Promise.race([TERRAIN.ready, new Promise(r => setTimeout(r, 15000))]); const early = TERRAIN.fine;
 const {box, dem, land} = GEO, [L0, B0, R0, T0] = box, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const height = TERRAIN.height;
 const X = lon => (lon-24.6)*.875, Z = lat => -(lat+29), Y = m => m/3000*1.35;
@@ -29,7 +32,7 @@ const deep = new THREE.Mesh(new THREE.PlaneGeometry(400,400).rotateX(-Math.PI/2)
 
 const px = lon => (lon-L0)*S, py = lat => (T0-lat)*S;
 const path = names => { const p = new Path2D(); for (const n of names) for (const r of land[n]) { r.forEach((c,i) => i ? p.lineTo(px(c[0]),py(c[1])) : p.moveTo(px(c[0]),py(c[1]))); p.closePath(); } return p; };
-const SA = path(PN), NB = path(others), PP = Object.fromEntries(PN.map(n => [n, path([n])]));
+const ENC = path(['LSO','SWZ']), SA = path(PN), NB = path(others), PP = Object.fromEntries(PN.map(n => [n, path([n])]));
 const ramp = (stops, v) => { let i = 1; while (i < stops.length-1 && v > stops[i][0]) i++; const [a,p] = stops[i-1], [b,q] = stops[i], t = Sim.clamp((v-a)/(b-a),0,1); return p.map((c,k) => c+(q[k]-c)*t); };
 const hex = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16)), RAMP = o => o.map(([v,h]) => [v,hex(h)]);
 const R = {
@@ -54,7 +57,8 @@ function paint() {
   if (view==='ocean') { // fade the temperature field into the open sea at the edge of the map
     g.drawImage(cached('sea'+q, () => raster((x,y) => { const e = Math.min((x-L0)/1.2,(R0-x)/1.2,(y-B0)/1.0,1); return [...ramp(R.sea, CLIMATE.seaAt(x,y,q)), 255*Math.max(0,e)]; }, 8)),0,0,CW,CH);
   } else { g.save(); g.lineJoin = 'round'; for (const [w,a] of [[70,.05],[40,.07],[18,.1]]) { g.strokeStyle = `rgba(190,240,235,${a})`; g.lineWidth = w; g.stroke(SA); g.stroke(NB); } g.restore(); }
-  g.save(); g.clip(NB); g.fillStyle = dark ? '#3b4a45' : '#c9c4ad'; g.fillRect(0,0,CW,CH); g.globalAlpha = .75; g.drawImage(shade,0,0,CW,CH); g.restore();
+  g.save(); g.clip(NB); g.fillStyle = dark ? '#3b4a45' : '#c9c4ad'; g.fillRect(0,0,CW,CH); g.restore();
+  g.save(); g.clip(ENC); if (view==='land' || view==='water') { g.globalAlpha = .55; g.drawImage(relief,0,0,CW,CH); } g.globalAlpha = .9; g.drawImage(shade,0,0,CW,CH); g.restore();
   g.save(); g.clip(SA);
   if (view==='heat') g.drawImage(cached('heat'+q, () => raster((x,y) => ramp(R.heat, CLIMATE.heatAt(x,y,q)+(q===4 ? 0 : (1100-Math.min(2600,height(x,y)))*.0012)), 8)),0,0,CW,CH);
   else if (view==='wind') g.drawImage(cached('wind'+q, () => raster((x,y) => ramp(R.wind, CLIMATE.speedAt(x,y,q)+(q===4 ? 0 : height(x,y)*.0002)), 8)),0,0,CW,CH);
@@ -124,7 +128,7 @@ function label() {
 function fit() {
   W = host.clientWidth; H = host.clientHeight; if (!W || !H) return; renderer.setSize(W,H,false); cam.aspect = W/H; cam.updateProjectionMatrix();
 }
-function home() { const d = Math.max(22, 24.5/Math.max(.5,cam.aspect)); cam.position.set(.1, d*.80, .75+d*.56); ctl.target.set(.1,0,.75); ctl.update(); }
+function home() { const d = Math.max(22, 24.5/Math.max(.5,cam.aspect)); cam.position.set(.1, d*.66, .75+d*.70); ctl.target.set(.1,0,.75); ctl.update(); }
 fit(); home(); let moved = false; ctl.addEventListener('start', () => moved = true);
 const sizer = new ResizeObserver(() => { fit(); if (!moved) home(); }); sizer.observe(host);
 let down = null; const ray = new THREE.Raycaster();
@@ -148,4 +152,4 @@ window.Board = {turn(on) { ctl.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : THR
 new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']}); matchMedia('(prefers-color-scheme:dark)').addEventListener('change',paint);
 window.Relief = window.Board;
 // When the detailed heights arrive, rebuild the model once and leave it alone after that
-TERRAIN.ready.then(ok => { if (!ok) return; shape(); bake(); for (const k in keep) if (/^(heat|wind)/.test(k)) delete keep[k]; paint(); for (const o of base.children) o.position.copy(at(o.userData.x, o.userData.y)); sig = ''; if (state) show(state); for (const l of T) if (l.x!=null) l.p.copy(at(l.x,l.y,.05)); lines.clear(); wires(); }); window.UI.mapReady(); requestAnimationFrame(frame); window.dispatchEvent(new Event('board'));
+TERRAIN.ready.then(ok => { if (!ok || early) return; shape(); bake(); for (const k in keep) if (/^(heat|wind)/.test(k)) delete keep[k]; paint(); for (const o of base.children) o.position.copy(at(o.userData.x, o.userData.y)); sig = ''; if (state) show(state); for (const l of T) if (l.x!=null) l.p.copy(at(l.x,l.y,.05)); lines.clear(); wires(); }); window.UI.mapReady(); requestAnimationFrame(frame); window.dispatchEvent(new Event('board'));

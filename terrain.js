@@ -11,8 +11,10 @@ const TERRAIN = (() => {
     const z = Math.min(innerWidth, innerHeight) < 600 ? 6 : 7, n = 2**z, tx = l => (l+180)/360*n, ty = l => (1-Math.asinh(Math.tan(l*Math.PI/180))/Math.PI)/2*n;
     const x0 = Math.floor(tx(L)), x1 = Math.floor(tx(R)), y0 = Math.floor(ty(T)), y1 = Math.floor(ty(B)), W = (x1-x0+1)*256, H = (y1-y0+1)*256, all = new Float32Array(W*H), jobs = [];
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d', {willReadFrequently:true});
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push(fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`).then(r => { if (!r.ok) throw Error('heights '+r.status); return r.blob(); }).then(b => createImageBitmap(b, {colorSpaceConversion:'none', premultiplyAlpha:'none'})).then(im => { g.drawImage(im,0,0); const p = g.getImageData(0,0,256,256).data; for (let j = 0, k = 0; j < 256; j++) for (let i = 0; i < 256; i++, k += 4) all[((y-y0)*256+j)*W+(x-x0)*256+i] = p[k]*256+p[k+1]+p[k+2]/256-32768; }));
-    await Promise.all(jobs); const out = new Float32Array(w*h);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push([x,y]);
+    let done = 0; const total = jobs.length, note = document.getElementById('nomap');
+    const one = ([x,y]) => fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, {priority:'low'}).then(r => { if (!r.ok) throw Error('heights '+r.status); return r.blob(); }).then(b => createImageBitmap(b, {colorSpaceConversion:'none', premultiplyAlpha:'none'})).then(im => { g.drawImage(im,0,0); const p = g.getImageData(0,0,256,256).data; for (let j = 0, k = 0; j < 256; j++) for (let i = 0; i < 256; i++, k += 4) all[((y-y0)*256+j)*W+(x-x0)*256+i] = p[k]*256+p[k+1]+p[k+2]/256-32768; done++; if (note?.isConnected) note.textContent = `Loading the mountains, ${Math.round(done/total*100)}%`; });
+    const line = async () => { while (jobs.length) await one(jobs.shift()); }; await Promise.all(Array.from({length:10}, line)); const out = new Float32Array(w*h);
     for (let j = 0, k = 0; j < h; j++) { const v = lim((ty(T-j*D)-y0)*256-.5,0,H-2), b = Math.floor(v), q = v-b; for (let i = 0; i < w; i++, k++) { const u = lim((tx(L+i*D)-x0)*256-.5,0,W-2), a = Math.floor(u), p = u-a, m = b*W+a; out[k] = Math.max(0, (all[m]*(1-p)+all[m+1]*p)*(1-q)+(all[m+W]*(1-p)+all[m+W+1]*p)*q); } }
     let top = 0; for (const v of out) if (v>top) top = v; if (!(top>2500 && top<4500)) throw Error('heights look wrong'); return out;
   }
@@ -25,6 +27,6 @@ const TERRAIN = (() => {
     return cut = out;
   }
   const standing = (lon, lat) => lon<L || lon>R || lat<B || lat>T ? 0 : mix(model(), (lon-L)/D, (T-lat)/D);
-  const ready = fetchAll().then(g => { grid = g; cut = null; return true; }).catch(() => false);
+  const ready = new Promise(go => { window.addEventListener('mapcode', go, {once:true}); setTimeout(go, 12000); }).then(fetchAll).then(g => { grid = g; cut = null; return true; }).catch(() => false);
   return {height, standing, model, ready, box:GEO.box, get fine() { return !!grid; }};
 })();
